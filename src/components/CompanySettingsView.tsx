@@ -37,7 +37,7 @@ export function CompanySettingsView({
     };
   }, []);
 
-  const selectedProviderId: LlmProviderId = settings.llmConfig?.provider || 'gemini';
+  const selectedProviderId: LlmProviderId = settings.llmConfig?.provider || 'local';
   const activeProvider =
     providers.find((p) => p.id === selectedProviderId) || providers[0];
   const selectedModel = settings.llmConfig?.model || activeProvider.defaultModel;
@@ -136,17 +136,17 @@ export function CompanySettingsView({
           <div>
             <h2 className="text-sm font-semibold text-slate-900 inline-flex items-center gap-2">
               <Cpu className="w-4 h-4 text-blue-700" />
-              AI Model Providers
+              RFQ Parser &amp; AI Model Providers
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Choose your default external model provider for RFQ parsing and deviation drafting. API keys are managed strictly through server or Vercel environment variables.
+              Use the <strong>Built-in Parser (No AI / Free)</strong> for Excel/CSV BOQs and email threads with zero API keys, or choose an external AI provider for scanned PDFs and photos.
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           <div>
-            <label className="block text-slate-600 mb-1">Default Provider</label>
+            <label className="block text-slate-600 mb-1">Default Parser / Provider</label>
             <select
               value={selectedProviderId}
               onChange={(e) => {
@@ -156,22 +156,22 @@ export function CompanySettingsView({
                   ...settings,
                   llmConfig: {
                     provider: nextId,
-                    model: found?.defaultModel || 'gemini-helium',
+                    model: found?.defaultModel || 'vti-rules-v1',
                   },
                 });
-                notify(`Default provider set to ${found?.label || nextId}.`);
+                notify(`Default parser set to ${found?.label || nextId}.`);
               }}
               className="w-full h-9 px-2.5 border border-slate-300 rounded-lg bg-white text-slate-900"
             >
               {providers.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.label} {p.configured ? '· Ready on server' : '· Env var needed'}
+                  {p.label} {p.id === 'local' ? '· Free / Always Ready' : p.configured ? '· Ready on server' : '· Env var needed'}
                 </option>
               ))}
             </select>
           </div>
           <div>
-            <label className="block text-slate-600 mb-1">Default Model</label>
+            <label className="block text-slate-600 mb-1">Default Engine / Model</label>
             {selectedProviderId === 'custom' ? (
               <input
                 value={selectedModel}
@@ -190,6 +190,7 @@ export function CompanySettingsView({
             ) : (
               <select
                 value={selectedModel}
+                disabled={selectedProviderId === 'local'}
                 onChange={(e) =>
                   onSaveSettings({
                     ...settings,
@@ -199,11 +200,11 @@ export function CompanySettingsView({
                     },
                   })
                 }
-                className="w-full h-9 px-2.5 border border-slate-300 rounded-lg bg-white font-mono text-slate-900"
+                className="w-full h-9 px-2.5 border border-slate-300 rounded-lg bg-white disabled:bg-slate-100 disabled:text-slate-500 font-mono text-slate-900"
               >
                 {activeProvider.models.map((m) => (
                   <option key={m} value={m}>
-                    {m}
+                    {m === 'vti-rules-v1' ? 'On-Device Rule Engine (No API Key)' : m}
                   </option>
                 ))}
               </select>
@@ -223,7 +224,9 @@ export function CompanySettingsView({
                   {p.label}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
-                  {p.requiredEnvVars.join(' · ')}
+                  {p.id === 'local'
+                    ? 'Works offline in browser · Excel/CSV BOQs, email text & rule checks'
+                    : p.requiredEnvVars.join(' · ')}
                 </div>
               </div>
               <span
@@ -231,7 +234,7 @@ export function CompanySettingsView({
                   p.configured ? 'text-emerald-700' : 'text-slate-500'
                 }`}
               >
-                {p.configured ? 'Configured' : 'Set on server / Vercel'}
+                {p.id === 'local' ? 'Always Ready (Free)' : p.configured ? 'Configured' : 'Set on server / Vercel'}
               </span>
             </div>
           ))}

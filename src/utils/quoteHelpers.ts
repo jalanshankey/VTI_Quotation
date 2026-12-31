@@ -246,12 +246,141 @@ export function findHistoricalMatches(
 
 export function exportQuotationToXlsx(
   quote: QuotationRecord,
-  mode: 'technical' | 'techno_commercial'
+  mode: 'technical' | 'techno_commercial',
+  layoutMode: 'combined' | 'by_family' = 'combined'
 ): void {
   const wb = XLSX.utils.book_new();
   const grouped = groupItemsByFamily(quote.items);
 
-  // Summary sheet
+  if (layoutMode === 'combined') {
+    const totals = getQuoteTotals(quote.items);
+    const quoteRef =
+      quote.revisionNo > 0 ? `${quote.baseRef} Rev ${quote.revisionNo}` : quote.baseRef;
+
+    const sheetRows: Array<Array<string | number>> = [
+      ['VALVE TECH INDUSTRIES', 'Materials that Create Solutions', 'INDIA | UAE'],
+      ['Quotation Reference', quoteRef, '', 'Mode', mode === 'technical' ? 'TECHNICAL BID (QUOTED)' : 'TECHNO-COMMERCIAL BID'],
+      ['Customer Company', quote.customerCompany || '-', '', 'Quote Date', quote.quoteDate],
+      ['Address', quote.customerAddress || '-', '', 'Enquiry Ref', quote.enquiryRef || '-'],
+      ['Kind Attention', quote.contactName || '-', '', 'Enquiry Date', quote.enquiryDate],
+      ['Email', quote.contactEmail || '-', '', 'Project', quote.projectName || '-'],
+      ['Phone', quote.contactPhone || '-', '', 'Currency', quote.currency],
+      ['Price Basis', quote.terms.priceBasis, '', 'Delivery', quote.terms.delivery],
+      ['Payment Terms', quote.terms.paymentTerms, '', 'Taxes', quote.terms.taxes],
+      ['Guarantee', quote.terms.guarantee, '', 'Freight', quote.terms.freightCharges],
+      ['Validity', quote.terms.quoteValidity],
+      [],
+      [
+        'SR. NO.',
+        'TAG NO.',
+        'VALVE MAKE',
+        'VALVE TYPE',
+        'QTY',
+        'APPLICATION',
+        'DESIGN STD.',
+        'TESTING STD.',
+        'SIZE',
+        'RATING/CLASS',
+        'END CONNECTION',
+        'BODY / COVER',
+        'DISC / BALL / PLUG',
+        'SEAT / SEAL',
+        'STEM / SHAFT',
+        'OPERATION',
+        'ADDITIONAL REQUIREMENT',
+        `UNIT PRICE (${quote.currency})`,
+        `TOTAL PRICE (${quote.currency})`,
+      ],
+    ];
+
+    quote.items.forEach((item, idx) => {
+      const unitVal = item.isRegret
+        ? 'REGRET'
+        : mode === 'technical'
+          ? 'QUOTED'
+          : item.unitPrice ?? '';
+      const totalVal = item.isRegret
+        ? 'REGRET'
+        : mode === 'technical'
+          ? 'QUOTED'
+          : item.unitPrice !== null
+            ? item.qty * item.unitPrice
+            : '';
+
+      const extraDetails = [
+        item.additionalRequirement,
+        item.location && item.family === 'SLUICE_GATE' ? `Loc: ${item.location}` : '',
+        item.waterLevelMm ? `WL: ${item.waterLevelMm} mm` : '',
+        item.platformLevelMm ? `Platform: ${item.platformLevelMm} mm` : '',
+        item.remarks && !item.additionalRequirement.includes(item.remarks) ? item.remarks : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+
+      sheetRows.push([
+        idx + 1,
+        item.tagNo,
+        item.valveMake,
+        item.valveType,
+        item.qty,
+        item.application && item.application !== 'NIL'
+          ? item.application
+          : item.location || item.application || '-',
+        item.designStd,
+        item.testingStd,
+        item.size,
+        item.ratingClass,
+        item.endConnection,
+        item.bodyCover,
+        item.trimPrimary,
+        item.trimSeat,
+        item.family === 'PLUG' ? '-' : item.trimSecondary || '-',
+        item.operation,
+        extraDetails,
+        unitVal,
+        totalVal,
+      ]);
+    });
+
+    const totalRow: Array<string | number> = new Array(19).fill('');
+    totalRow[0] = 'TOTAL';
+    totalRow[4] = totals.totalQty;
+    totalRow[17] = `TOTAL (${quote.currency})`;
+    totalRow[18] = mode === 'technical' ? 'QUOTED' : totals.totalValue;
+    sheetRows.push(totalRow);
+
+    if (quote.notes.length > 0) {
+      sheetRows.push([]);
+      sheetRows.push(['NOTES:']);
+      quote.notes.forEach((n, i) => sheetRows.push([`${i + 1}.`, n]));
+    }
+
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheetRows), 'Quotation');
+
+    if (quote.deviations.length > 0) {
+      const devRows: Array<Array<string | number>> = [
+        ['Sl. No.', 'Annexure Group', 'Document Clause', 'Page No.', 'Original Requirement', 'Proposed Deviation'],
+        ...quote.deviations.map((d, i) => [
+          i + 1,
+          d.annexureGroup,
+          d.documentClause,
+          d.pageNo,
+          d.originalText,
+          d.proposedDeviation,
+        ]),
+      ];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(devRows), 'Deviations');
+    }
+
+    const fileSuffix = mode === 'technical' ? 'TECHNICAL' : 'TECHNO-COMMERCIAL';
+    XLSX.writeFile(
+      wb,
+      `${quote.baseRef}${quote.revisionNo > 0 ? `-R${quote.revisionNo}` : ''}-${fileSuffix}.xlsx`
+    );
+    return;
+  }
+
+  // Summary sheet (by_family mode)
   const summaryRows: Array<Array<string | number>> = [
     ['VALVE TECH INDUSTRIES', 'Materials that Create Solutions', 'INDIA | UAE'],
     ['Quotation Reference', `${quote.baseRef}${quote.revisionNo > 0 ? ` Rev ${quote.revisionNo}` : ''}`],

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { DeviationRow, LlmPreference, QuotationRecord } from '../types/vti';
 import { generateId } from '../utils/quoteHelpers';
+import { draftDeviationsLocally } from '../utils/localRfqParser';
 
 interface CompliancePanelProps {
   quote: QuotationRecord;
@@ -83,6 +84,28 @@ export function CompliancePanel({ quote, llmConfig, onUpdate }: CompliancePanelP
     setIsDrafting(true);
     setDraftError(null);
     try {
+      const notesInput =
+        extraNotes.trim() ||
+        quote.complianceRisks.map((r) => `${r.clause}: ${r.requirement}`).join('\n');
+
+      if (!llmConfig || llmConfig.provider === 'local') {
+        const localRows = draftDeviationsLocally(notesInput, quote.terms).map((d) => ({
+          id: generateId('dev'),
+          annexureGroup: d.annexureGroup,
+          documentClause: d.documentClause,
+          pageNo: d.pageNo || '-',
+          originalText: d.originalText,
+          proposedDeviation: d.proposedDeviation,
+        }));
+        onUpdate({
+          ...quote,
+          deviations: [...quote.deviations, ...localRows],
+          updatedAt: new Date().toISOString(),
+        });
+        setExtraNotes('');
+        return;
+      }
+
       const resp = await fetch('/api/rfq/draft-deviations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -90,11 +113,9 @@ export function CompliancePanel({ quote, llmConfig, onUpdate }: CompliancePanelP
           customerCompany: quote.customerCompany,
           projectName: quote.projectName,
           currentTerms: quote.terms,
-          tenderNotes:
-            extraNotes.trim() ||
-            quote.complianceRisks.map((r) => `${r.clause}: ${r.requirement}`).join('\n'),
-          provider: llmConfig?.provider,
-          model: llmConfig?.model,
+          tenderNotes: notesInput,
+          provider: llmConfig.provider,
+          model: llmConfig.model,
         }),
       });
       const rawText = await resp.text();

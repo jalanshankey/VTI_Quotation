@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Upload, FileText, X, Loader2, AlertCircle, Plus, Cpu } from 'lucide-react';
+import {
+  Upload,
+  FileText,
+  X,
+  Loader2,
+  AlertCircle,
+  Plus,
+  Cpu,
+  Download,
+} from 'lucide-react';
 import {
   ChecklistItem,
   ComplianceRiskItem,
@@ -20,6 +29,7 @@ import {
   readSpreadsheetAsText,
 } from '../utils/quoteHelpers';
 import { FALLBACK_PROVIDERS, fetchLlmProviders } from '../utils/llmProviders';
+import { analyzeRfqLocally, downloadBoqTemplateXlsx } from '../utils/localRfqParser';
 
 interface AttachedFile {
   id: string;
@@ -124,11 +134,21 @@ export function RfqIntakeView({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [providers, setProviders] = useState<LlmProviderStatus[]>(FALLBACK_PROVIDERS);
   const [selectedProvider, setSelectedProvider] = useState<LlmProviderId>(
-    settings.llmConfig?.provider || 'gemini'
+    settings.llmConfig?.provider || 'local'
   );
   const [selectedModel, setSelectedModel] = useState<string>(
-    settings.llmConfig?.model || 'gemini-helium'
+    settings.llmConfig?.model || 'vti-rules-v1'
   );
+  const [showManualCustomer, setShowManualCustomer] = useState(false);
+  const [manualCustomer, setManualCustomer] = useState({
+    company: '',
+    address: '',
+    contactName: '',
+    contactEmail: '',
+    contactPhone: '',
+    enquiryRef: '',
+    projectName: '',
+  });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -136,16 +156,12 @@ export function RfqIntakeView({
     fetchLlmProviders().then((data) => {
       if (!active) return;
       setProviders(data.providers);
-      const preferred = settings.llmConfig?.provider;
-      const preferredInfo = preferred
-        ? data.providers.find((p) => p.id === preferred)
-        : undefined;
+      const preferred = settings.llmConfig?.provider || 'local';
+      const preferredInfo = data.providers.find((p) => p.id === preferred);
       const chosen =
         preferredInfo && preferredInfo.configured
           ? preferredInfo
-          : data.providers.find((p) => p.id === data.defaultProvider) ||
-            preferredInfo ||
-            data.providers[0];
+          : data.providers.find((p) => p.id === 'local') || data.providers[0];
       if (chosen) {
         setSelectedProvider(chosen.id);
         const keepModel =
@@ -262,83 +278,99 @@ export function RfqIntakeView({
     setErrorMsg(null);
 
     try {
-      const preparedAttachments: Array<{
-        name: string;
-        mimeType: string;
-        dataBase64?: string;
-        extractedText?: string;
-      }> = [];
+      let a: ApiAnalysisResult;
 
-      for (const att of attachments) {
-        const name = att.file.name;
-        const lower = name.toLowerCase();
-        const mime = att.file.type || 'application/octet-stream';
-
-        if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
-          const text = await readSpreadsheetAsText(att.file);
-          preparedAttachments.push({ name, mimeType: 'text/csv', extractedText: text });
-        } else if (
-          lower.endsWith('.csv') ||
-          lower.endsWith('.txt') ||
-          lower.endsWith('.eml') ||
-          mime.startsWith('text/')
-        ) {
-          const text = await att.file.text();
-          preparedAttachments.push({ name, mimeType: 'text/plain', extractedText: text });
-        } else if (mime === 'application/pdf' || lower.endsWith('.pdf')) {
-          const dataBase64 = await fileToBase64(att.file);
-          preparedAttachments.push({ name, mimeType: 'application/pdf', dataBase64 });
-        } else if (mime.startsWith('image/')) {
-          const dataBase64 = await fileToBase64(att.file);
-          preparedAttachments.push({ name, mimeType: mime, dataBase64 });
-        } else {
-          const text = await att.file.text();
-          preparedAttachments.push({ name, mimeType: 'text/plain', extractedText: text });
-        }
-      }
-
-      const resp = await fetch('/api/rfq/analyze', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      if (selectedProvider === 'local') {
+        const localRes = await analyzeRfqLocally({
           emailText,
-          attachments: preparedAttachments,
+          files: attachments.map((att) => att.file),
           currencyHint: currency,
-          provider: selectedProvider,
-          model: selectedModel,
-        }),
-      });
+        });
+        if (localRes.items.length === 0 && localRes.skippedBinaryFiles.length > 0) {
+          throw new Error(
+            `No Excel/CSV/table rows found. In Built-in Parser (No AI) mode, PDF/image files (${localRes.skippedBinaryFiles.join(', ')}) cannot be OCR'd automatically—please attach an Excel/CSV BOQ (use "BOQ Template" above), paste rows from Excel into the email box, or switch to an AI provider.`
+          );
+        }
+        a = localRes;
+      } else {
+        const preparedAttachments: Array<{
+          name: string;
+          mimeType: string;
+          dataBase64?: string;
+          extractedText?: string;
+        }> = [];
 
-      const rawText = await resp.text();
-      let payload: { analysis?: ApiAnalysisResult; error?: string } = {};
-      try {
-        payload = rawText ? (JSON.parse(rawText) as { analysis?: ApiAnalysisResult; error?: string }) : {};
-      } catch {
-        if (resp.status === 404) {
+        for (const att of attachments) {
+          const name = att.file.name;
+          const lower = name.toLowerCase();
+          const mime = att.file.type || 'application/octet-stream';
+
+          if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+            const text = await readSpreadsheetAsText(att.file);
+            preparedAttachments.push({ name, mimeType: 'text/csv', extractedText: text });
+          } else if (
+            lower.endsWith('.csv') ||
+            lower.endsWith('.txt') ||
+            lower.endsWith('.eml') ||
+            mime.startsWith('text/')
+          ) {
+            const text = await att.file.text();
+            preparedAttachments.push({ name, mimeType: 'text/plain', extractedText: text });
+          } else if (mime === 'application/pdf' || lower.endsWith('.pdf')) {
+            const dataBase64 = await fileToBase64(att.file);
+            preparedAttachments.push({ name, mimeType: 'application/pdf', dataBase64 });
+          } else if (mime.startsWith('image/')) {
+            const dataBase64 = await fileToBase64(att.file);
+            preparedAttachments.push({ name, mimeType: mime, dataBase64 });
+          } else {
+            const text = await att.file.text();
+            preparedAttachments.push({ name, mimeType: 'text/plain', extractedText: text });
+          }
+        }
+
+        const resp = await fetch('/api/rfq/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            emailText,
+            attachments: preparedAttachments,
+            currencyHint: currency,
+            provider: selectedProvider,
+            model: selectedModel,
+          }),
+        });
+
+        const rawText = await resp.text();
+        let payload: { analysis?: ApiAnalysisResult; error?: string } = {};
+        try {
+          payload = rawText ? (JSON.parse(rawText) as { analysis?: ApiAnalysisResult; error?: string }) : {};
+        } catch {
+          if (resp.status === 404) {
+            throw new Error(
+              'The RFQ analysis endpoint (/api/rfq/analyze) was not found on this deployment. Switch to "Built-in Parser (No AI / Free)" to parse Excel/CSV BOQs and email threads immediately, or redeploy with the latest serverless routes.'
+            );
+          }
+          if (resp.status === 413) {
+            throw new Error(
+              'The uploaded attachments are too large for this server request. Please compress or split large PDFs (keep total upload under ~3.5 MB on Vercel).'
+            );
+          }
+          if (resp.status === 504) {
+            throw new Error(
+              'The server timed out while reading the PDF. Please try attaching fewer pages or pasting the BOQ text/Excel file.'
+            );
+          }
           throw new Error(
-            'The RFQ analysis endpoint (/api/rfq/analyze) was not found on this deployment. Redeploy with the latest serverless API routes and ensure GEMINI_API_KEY is set in your hosting environment variables.'
+            `Server returned an unexpected response (HTTP ${resp.status}). ${rawText.slice(0, 120)}`
           );
         }
-        if (resp.status === 413) {
-          throw new Error(
-            'The uploaded attachments are too large for this server request. Please compress or split large PDFs (keep total upload under ~3.5 MB on Vercel).'
-          );
+
+        if (!resp.ok || !payload.analysis) {
+          throw new Error(payload.error || 'Could not analyze RFQ package.');
         }
-        if (resp.status === 504) {
-          throw new Error(
-            'The server timed out while reading the PDF. Please try attaching fewer pages or pasting the BOQ text/Excel file.'
-          );
-        }
-        throw new Error(
-          `Server returned an unexpected response (HTTP ${resp.status}). ${rawText.slice(0, 120)}`
-        );
+
+        a = payload.analysis;
       }
-
-      if (!resp.ok || !payload.analysis) {
-        throw new Error(payload.error || 'Could not analyze RFQ package.');
-      }
-
-      const a = payload.analysis;
       const today = new Date().toISOString().slice(0, 10);
       const baseRef =
         a.suggestedQuoteRef && a.suggestedQuoteRef.startsWith('VTIQB')
@@ -428,14 +460,14 @@ export function RfqIntakeView({
         currency: a.suggestedCurrency || currency,
         workflowType: a.workflowType || 'standard_valves',
         executiveSummary: a.executiveSummary || 'Extracted from customer RFQ package.',
-        customerCompany: a.customerCompany || 'Unknown Customer',
-        customerAddress: a.customerAddress || '',
-        contactName: a.contactName || '',
-        contactEmail: a.contactEmail || '',
-        contactPhone: a.contactPhone || '',
-        enquiryRef: a.enquiryRef || 'RFQ',
+        customerCompany: manualCustomer.company.trim() || a.customerCompany || '',
+        customerAddress: manualCustomer.address.trim() || a.customerAddress || '',
+        contactName: manualCustomer.contactName.trim() || a.contactName || '',
+        contactEmail: manualCustomer.contactEmail.trim() || a.contactEmail || '',
+        contactPhone: manualCustomer.contactPhone.trim() || a.contactPhone || '',
+        enquiryRef: manualCustomer.enquiryRef.trim() || a.enquiryRef || 'RFQ',
         enquiryDate: a.enquiryDate || today,
-        projectName: a.projectName || '',
+        projectName: manualCustomer.projectName.trim() || a.projectName || '',
         entityId: entity.id,
         signatoryId: settings.signatories[0]?.id || 'sig-priyanka',
         preparedBy: 'MANASI',
@@ -484,17 +516,27 @@ export function RfqIntakeView({
             New RFQ Intake
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Paste the customer email thread and attach BOQ spreadsheets, spec PDFs, or screenshots to auto-split into VTI quotation sheets and surface compliance gaps.
+            Paste the customer email thread and attach BOQ spreadsheets, spec PDFs, or screenshots to build a single combined VTI quotation and surface compliance gaps.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleCreateBlank}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          Blank Manual Quote
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={downloadBoqTemplateXlsx}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            BOQ Template
+          </button>
+          <button
+            type="button"
+            onClick={handleCreateBlank}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Blank Manual Quote
+          </button>
+        </div>
       </div>
 
       {errorMsg && (
@@ -553,21 +595,21 @@ export function RfqIntakeView({
           </div>
         </div>
 
-        {/* LLM Provider & Model Selector */}
+        {/* Parser / Model Selector */}
         <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800">
               <Cpu className="w-4 h-4 text-blue-700" />
-              Analysis Model Provider
+              RFQ Parser Mode
             </div>
             <span className="text-[11px] text-slate-500">
-              Configure defaults in Profiles &amp; Defaults
+              No API key required for Built-in Parser
             </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                Provider
+                Parser / Provider
               </label>
               <select
                 value={selectedProvider}
@@ -582,14 +624,14 @@ export function RfqIntakeView({
               >
                 {providers.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.label} {p.configured ? '· Ready' : '· Not configured'}
+                    {p.label} {p.id === 'local' ? '· Free' : p.configured ? '· Ready' : '· Not configured'}
                   </option>
                 ))}
               </select>
             </div>
             <div>
               <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                Model
+                Engine / Model
               </label>
               {activeProviderInfo.id === 'custom' ? (
                 <input
@@ -602,27 +644,33 @@ export function RfqIntakeView({
                 <select
                   value={selectedModel}
                   onChange={(e) => setSelectedModel(e.target.value)}
-                  className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  disabled={activeProviderInfo.id === 'local'}
+                  className="w-full h-9 px-2.5 text-xs font-mono bg-white disabled:bg-slate-100 disabled:text-slate-500 border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 >
                   {activeProviderInfo.models.map((m) => (
                     <option key={m} value={m}>
-                      {m}
+                      {m === 'vti-rules-v1' ? 'On-Device Rule Engine (Excel/CSV/Email)' : m}
                     </option>
                   ))}
                 </select>
               )}
             </div>
           </div>
-          {!activeProviderInfo.configured && (
+          {activeProviderInfo.id === 'local' && (
+            <div className="text-[11px] text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-2">
+              Runs 100% locally in your browser with zero API cost. Attach an <strong>.xlsx / .xls / .csv BOQ</strong> (or download the <strong>BOQ Template</strong> above), or paste tabular rows straight from Excel into the email box. It auto-extracts customer/contact details from emails, signatures, and Excel headers, cleans typos, flags CPVC regret lines, and checks tender terms.
+            </div>
+          )}
+          {activeProviderInfo.id !== 'local' && !activeProviderInfo.configured && (
             <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
               {activeProviderInfo.label} requires{' '}
               <span className="font-mono font-semibold">
                 {activeProviderInfo.requiredEnvVars.join(', ')}
               </span>{' '}
-              in your server or Vercel Environment Variables (then redeploy). Keys stay server-side and are never entered in the browser.
+              in your server or Vercel Environment Variables (then redeploy). Or switch to <strong>Built-in Parser (No AI / Free)</strong> above.
             </div>
           )}
-          {activeProviderInfo.configured && !activeProviderInfo.supportsPdfDirect && (
+          {activeProviderInfo.id !== 'local' && activeProviderInfo.configured && !activeProviderInfo.supportsPdfDirect && (
             <div className="text-[11px] text-slate-600">
               This custom endpoint processes email text, Excel/CSV BOQs, and images. For scanned PDFs, choose Gemini, OpenAI, or Claude.
             </div>
@@ -644,6 +692,85 @@ export function RfqIntakeView({
             placeholder="Paste the full email text here (From, Subject, Project, BOQ notes, or revision instructions referencing an earlier VTIQB offer)..."
             className="w-full p-3 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 resize-y"
           />
+        </div>
+
+        {/* Optional Manual Customer Details */}
+        <div className="rounded-lg border border-slate-200 bg-slate-50/60">
+          <button
+            type="button"
+            onClick={() => setShowManualCustomer((v) => !v)}
+            className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-slate-700 hover:text-slate-900 cursor-pointer"
+          >
+            <span>Customer &amp; Contact Details (Optional — leave blank to auto-detect)</span>
+            <span className="text-blue-700">{showManualCustomer ? 'Hide' : 'Fill manually'}</span>
+          </button>
+          {showManualCustomer && (
+            <div className="px-4 pb-4 pt-1 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs border-t border-slate-200">
+              <div>
+                <label className="block text-slate-600 mb-1">Company Name</label>
+                <input
+                  value={manualCustomer.company}
+                  onChange={(e) => setManualCustomer((prev) => ({ ...prev, company: e.target.value }))}
+                  placeholder="Auto-detect from email / Excel"
+                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 mb-1">Kind Attention</label>
+                <input
+                  value={manualCustomer.contactName}
+                  onChange={(e) => setManualCustomer((prev) => ({ ...prev, contactName: e.target.value }))}
+                  placeholder="Contact person name"
+                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 mb-1">Contact Email</label>
+                <input
+                  value={manualCustomer.contactEmail}
+                  onChange={(e) => setManualCustomer((prev) => ({ ...prev, contactEmail: e.target.value }))}
+                  placeholder="buyer@company.com"
+                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 mb-1">Contact Phone</label>
+                <input
+                  value={manualCustomer.contactPhone}
+                  onChange={(e) => setManualCustomer((prev) => ({ ...prev, contactPhone: e.target.value }))}
+                  placeholder="+91 ..."
+                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-slate-900"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-slate-600 mb-1">Customer Address / Delivery Location</label>
+                <input
+                  value={manualCustomer.address}
+                  onChange={(e) => setManualCustomer((prev) => ({ ...prev, address: e.target.value }))}
+                  placeholder="Plant / office address"
+                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 mb-1">Enquiry / RFQ Ref</label>
+                <input
+                  value={manualCustomer.enquiryRef}
+                  onChange={(e) => setManualCustomer((prev) => ({ ...prev, enquiryRef: e.target.value }))}
+                  placeholder="Auto-detect"
+                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 mb-1">Project Name</label>
+                <input
+                  value={manualCustomer.projectName}
+                  onChange={(e) => setManualCustomer((prev) => ({ ...prev, projectName: e.target.value }))}
+                  placeholder="Auto-detect"
+                  className="w-full h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-slate-900"
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         <div>

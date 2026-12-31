@@ -178,8 +178,8 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   defaultCurrency: 'INR',
   nextSequenceNumber: 2601761,
   llmConfig: {
-    provider: 'gemini',
-    model: 'gemini-helium',
+    provider: 'local',
+    model: 'vti-rules-v1',
   },
 };
 

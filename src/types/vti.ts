@@ -179,7 +179,7 @@ export interface PriceBankEntry {
   quotedDate: string;
 }
 
-export type LlmProviderId = 'gemini' | 'openai' | 'anthropic' | 'custom';
+export type LlmProviderId = 'local' | 'gemini' | 'openai' | 'anthropic' | 'custom';
 
 export interface LlmProviderStatus {
   id: LlmProviderId;

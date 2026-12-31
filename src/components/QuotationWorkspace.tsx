@@ -63,6 +63,7 @@ export function QuotationWorkspace({
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('items');
   const [bidMode, setBidMode] = useState<'technical' | 'techno_commercial'>('techno_commercial');
   const [selectedFamily, setSelectedFamily] = useState<ValveFamily | 'ALL'>('ALL');
+  const [printLayout, setPrintLayout] = useState<'combined' | 'by_family'>('combined');
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [showPasteBox, setShowPasteBox] = useState(false);
@@ -235,6 +236,22 @@ export function QuotationWorkspace({
     quote.documentDiscrepancies.length +
     quote.complianceRisks.filter((r) => r.severity === 'high').length;
 
+  const missingCustomerFields = useMemo(() => {
+    const missing: string[] = [];
+    if (!quote.customerCompany.trim()) missing.push('Company');
+    if (!quote.customerAddress.trim()) missing.push('Address');
+    if (!quote.contactName.trim()) missing.push('Kind Attention');
+    if (!quote.contactEmail.trim()) missing.push('Email');
+    if (!quote.contactPhone.trim()) missing.push('Phone');
+    return missing;
+  }, [
+    quote.customerCompany,
+    quote.customerAddress,
+    quote.contactName,
+    quote.contactEmail,
+    quote.contactPhone,
+  ]);
+
   return (
     <div className="space-y-5">
       {/* Top Quote Header (hidden in print) */}
@@ -279,7 +296,7 @@ export function QuotationWorkspace({
             </button>
             <button
               type="button"
-              onClick={() => exportQuotationToXlsx(quote, bidMode)}
+              onClick={() => exportQuotationToXlsx(quote, bidMode, printLayout)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer whitespace-nowrap"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -449,7 +466,9 @@ export function QuotationWorkspace({
                 {totals.totalQty}
               </div>
               <div className="text-xs text-slate-500 mt-0.5">
-                {grouped.length} split offer sheet{grouped.length !== 1 ? 's' : ''}
+                {printLayout === 'combined'
+                  ? `Single combined offer · ${grouped.length} valve type${grouped.length !== 1 ? 's' : ''}`
+                  : `${grouped.length} split offer sheet${grouped.length !== 1 ? 's' : ''}`}
               </div>
             </div>
             <div className="bg-white border border-slate-200 rounded-lg p-4">
@@ -657,7 +676,11 @@ export function QuotationWorkspace({
                             ))}
                           </select>
                           <div className="text-[10px] font-mono text-slate-400 mt-0.5 truncate">
-                            {getFamilyQuoteRef(quote.baseRef, quote.revisionNo, item.family)}
+                            {printLayout === 'by_family'
+                              ? getFamilyQuoteRef(quote.baseRef, quote.revisionNo, item.family)
+                              : quote.revisionNo > 0
+                                ? `${quote.baseRef} Rev ${quote.revisionNo}`
+                                : quote.baseRef}
                           </div>
                         </td>
                         <td className="py-2.5 px-2">
@@ -1118,34 +1141,84 @@ export function QuotationWorkspace({
 
       {/* PRINTABLE PREVIEW (also used directly during window.print()) */}
       <div className={activeTab === 'preview' ? 'block' : 'print-only'}>
-        <div className="no-print flex flex-wrap items-center justify-between gap-3 mb-4 bg-white border border-slate-200 rounded-lg p-3">
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
+        {missingCustomerFields.length > 0 && (
+          <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-lg border border-amber-200 bg-amber-50 text-xs text-amber-900">
+            <div>
+              <span className="font-semibold">Unfilled customer details:</span>{' '}
+              {missingCustomerFields.join(', ')}.
+            </div>
             <button
               type="button"
-              onClick={() => setSelectedFamily('ALL')}
-              className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
-                selectedFamily === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
-              }`}
+              onClick={() => setActiveTab('terms')}
+              className="px-2.5 py-1 bg-white border border-amber-300 rounded font-medium text-amber-900 hover:bg-amber-100 cursor-pointer whitespace-nowrap"
             >
-              All Families (Page per Sheet)
+              Fill Customer Details
             </button>
-            {grouped.map((g) => (
+          </div>
+        )}
+
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 mb-4 bg-white border border-slate-200 rounded-lg p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
               <button
-                key={g.family}
                 type="button"
-                onClick={() => setSelectedFamily(g.family)}
-                className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
-                  selectedFamily === g.family
+                onClick={() => {
+                  setPrintLayout('combined');
+                  setSelectedFamily('ALL');
+                }}
+                className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer whitespace-nowrap ${
+                  printLayout === 'combined'
                     ? 'bg-white text-slate-900 shadow-sm'
                     : 'text-slate-600'
                 }`}
               >
-                -{FAMILY_META[g.family].suffix} {FAMILY_META[g.family].shortLabel}
+                Single Combined Quotation (All Items)
               </button>
-            ))}
+              {grouped.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => setPrintLayout('by_family')}
+                  className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer whitespace-nowrap ${
+                    printLayout === 'by_family'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600'
+                  }`}
+                >
+                  Split by Family
+                </button>
+              )}
+            </div>
+
+            {printLayout === 'by_family' && (
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setSelectedFamily('ALL')}
+                  className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
+                    selectedFamily === 'ALL' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                  }`}
+                >
+                  All Families
+                </button>
+                {grouped.map((g) => (
+                  <button
+                    key={g.family}
+                    type="button"
+                    onClick={() => setSelectedFamily(g.family)}
+                    className={`px-2.5 py-1 text-xs font-medium rounded cursor-pointer ${
+                      selectedFamily === g.family
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600'
+                    }`}
+                  >
+                    -{FAMILY_META[g.family].suffix} {FAMILY_META[g.family].shortLabel}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className="text-xs text-slate-500">
-            A4 Landscape · Fixed column layout prevents orphaned price columns
+            A4 Landscape · {printLayout === 'combined' ? 'All items in one offer sheet' : 'One sheet per valve family'}
           </div>
         </div>
 
@@ -1155,6 +1228,7 @@ export function QuotationWorkspace({
           signatory={signatory}
           mode={bidMode}
           selectedFamily={selectedFamily}
+          layoutMode={printLayout}
         />
       </div>
     </div>

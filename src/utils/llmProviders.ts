@@ -5,7 +5,20 @@ export interface ProvidersApiResponse {
   providers: LlmProviderStatus[];
 }
 
+export const LOCAL_PROVIDER_STATUS: LlmProviderStatus = {
+  id: 'local',
+  label: 'Built-in Parser (No AI / Free)',
+  vendor: 'On-Device Rules',
+  configured: true,
+  defaultModel: 'vti-rules-v1',
+  models: ['vti-rules-v1'],
+  requiredEnvVars: [],
+  supportsPdfDirect: false,
+  supportsImages: false,
+};
+
 export const FALLBACK_PROVIDERS: LlmProviderStatus[] = [
+  LOCAL_PROVIDER_STATUS,
   {
     id: 'gemini',
     label: 'Google Gemini',
@@ -62,17 +75,18 @@ export async function fetchLlmProviders(): Promise<ProvidersApiResponse> {
     const resp = await fetch('/api/llm/providers');
     const text = await resp.text();
     if (!resp.ok || !text) {
-      return { defaultProvider: 'gemini', providers: FALLBACK_PROVIDERS };
+      return { defaultProvider: 'local', providers: FALLBACK_PROVIDERS };
     }
     const parsed = JSON.parse(text) as Partial<ProvidersApiResponse>;
     if (!Array.isArray(parsed.providers) || parsed.providers.length === 0) {
-      return { defaultProvider: 'gemini', providers: FALLBACK_PROVIDERS };
+      return { defaultProvider: 'local', providers: FALLBACK_PROVIDERS };
     }
+    const remoteProviders = parsed.providers.filter((p) => p.id !== 'local');
     return {
-      defaultProvider: parsed.defaultProvider || 'gemini',
-      providers: parsed.providers,
+      defaultProvider: 'local',
+      providers: [LOCAL_PROVIDER_STATUS, ...remoteProviders],
     };
   } catch {
-    return { defaultProvider: 'gemini', providers: FALLBACK_PROVIDERS };
+    return { defaultProvider: 'local', providers: FALLBACK_PROVIDERS };
   }
 }
