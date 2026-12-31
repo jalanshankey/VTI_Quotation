@@ -1,0 +1,6 @@
+{
+  "name": "VTI Quotation Studio",
+  "description": "Industrial valve RFQ intake, compliance review, and technical-commercial quotation workspace for Valve-Tech Industries.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
