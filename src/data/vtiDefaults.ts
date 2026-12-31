@@ -177,6 +177,10 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   defaultTerms: DEFAULT_TERMS,
   defaultCurrency: 'INR',
   nextSequenceNumber: 2601761,
+  llmConfig: {
+    provider: 'gemini',
+    model: 'gemini-helium',
+  },
 };
 
 export const TYPO_REPLACEMENTS: Array<[RegExp, string, string]> = [

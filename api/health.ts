@@ -1,3 +1,5 @@
+import { getProviderStatuses } from './_rfqCore.ts';
+
 interface VercelReq {
   method?: string;
 }
@@ -8,5 +10,11 @@ interface VercelRes {
 }
 
 export default function handler(_req: VercelReq, res: VercelRes) {
-  res.status(200).json({ ok: true, hasGeminiKey: Boolean(process.env.GEMINI_API_KEY) });
+  const { defaultProvider, providers } = getProviderStatuses();
+  res.status(200).json({
+    ok: true,
+    hasGeminiKey: Boolean(providers.find((p) => p.id === 'gemini')?.configured),
+    defaultProvider,
+    configuredProviders: providers.filter((p) => p.configured).map((p) => p.id),
+  });
 }

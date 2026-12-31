@@ -1,11 +1,13 @@
-import React, { useState, useRef } from 'react';
-import { Upload, FileText, X, Loader2, AlertCircle, Plus } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Upload, FileText, X, Loader2, AlertCircle, Plus, Cpu } from 'lucide-react';
 import {
   ChecklistItem,
   ComplianceRiskItem,
   CurrencyCode,
   DeviationRow,
   DiscrepancyItem,
+  LlmProviderId,
+  LlmProviderStatus,
   MissingDocItem,
   QuotationRecord,
   ValveFamily,
@@ -17,6 +19,7 @@ import {
   generateId,
   readSpreadsheetAsText,
 } from '../utils/quoteHelpers';
+import { FALLBACK_PROVIDERS, fetchLlmProviders } from '../utils/llmProviders';
 
 interface AttachedFile {
   id: string;
@@ -119,7 +122,44 @@ export function RfqIntakeView({
   const [entityId, setEntityId] = useState(settings.entities[0]?.id || 'vti-india');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [providers, setProviders] = useState<LlmProviderStatus[]>(FALLBACK_PROVIDERS);
+  const [selectedProvider, setSelectedProvider] = useState<LlmProviderId>(
+    settings.llmConfig?.provider || 'gemini'
+  );
+  const [selectedModel, setSelectedModel] = useState<string>(
+    settings.llmConfig?.model || 'gemini-helium'
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchLlmProviders().then((data) => {
+      if (!active) return;
+      setProviders(data.providers);
+      const preferred = settings.llmConfig?.provider;
+      const preferredInfo = preferred
+        ? data.providers.find((p) => p.id === preferred)
+        : undefined;
+      const chosen =
+        preferredInfo && preferredInfo.configured
+          ? preferredInfo
+          : data.providers.find((p) => p.id === data.defaultProvider) ||
+            preferredInfo ||
+            data.providers[0];
+      if (chosen) {
+        setSelectedProvider(chosen.id);
+        const keepModel =
+          settings.llmConfig?.provider === chosen.id && settings.llmConfig?.model;
+        setSelectedModel(keepModel || chosen.defaultModel);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [settings.llmConfig?.provider, settings.llmConfig?.model]);
+
+  const activeProviderInfo =
+    providers.find((p) => p.id === selectedProvider) || providers[0];
 
   const handleFilesSelected = (fileList: FileList | null) => {
     if (!fileList) return;
@@ -264,6 +304,8 @@ export function RfqIntakeView({
           emailText,
           attachments: preparedAttachments,
           currencyHint: currency,
+          provider: selectedProvider,
+          model: selectedModel,
         }),
       });
 
@@ -509,6 +551,82 @@ export function RfqIntakeView({
               ))}
             </div>
           </div>
+        </div>
+
+        {/* LLM Provider & Model Selector */}
+        <div className="p-4 rounded-lg border border-slate-200 bg-slate-50/70 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800">
+              <Cpu className="w-4 h-4 text-blue-700" />
+              Analysis Model Provider
+            </div>
+            <span className="text-[11px] text-slate-500">
+              Configure defaults in Profiles &amp; Defaults
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Provider
+              </label>
+              <select
+                value={selectedProvider}
+                onChange={(e) => {
+                  const nextId = e.target.value as LlmProviderId;
+                  setSelectedProvider(nextId);
+                  const found = providers.find((p) => p.id === nextId);
+                  if (found) setSelectedModel(found.defaultModel);
+                  setErrorMsg(null);
+                }}
+                className="w-full h-9 px-2.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              >
+                {providers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label} {p.configured ? '· Ready' : '· Not configured'}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                Model
+              </label>
+              {activeProviderInfo.id === 'custom' ? (
+                <input
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  placeholder="e.g. gpt-4o-mini or meta-llama/..."
+                  className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                />
+              ) : (
+                <select
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-slate-300 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                >
+                  {activeProviderInfo.models.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+          {!activeProviderInfo.configured && (
+            <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+              {activeProviderInfo.label} requires{' '}
+              <span className="font-mono font-semibold">
+                {activeProviderInfo.requiredEnvVars.join(', ')}
+              </span>{' '}
+              in your server or Vercel Environment Variables (then redeploy). Keys stay server-side and are never entered in the browser.
+            </div>
+          )}
+          {activeProviderInfo.configured && !activeProviderInfo.supportsPdfDirect && (
+            <div className="text-[11px] text-slate-600">
+              This custom endpoint processes email text, Excel/CSV BOQs, and images. For scanned PDFs, choose Gemini, OpenAI, or Claude.
+            </div>
+          )}
         </div>
 
         <div>

@@ -8,15 +8,16 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
-import { DeviationRow, QuotationRecord } from '../types/vti';
+import { DeviationRow, LlmPreference, QuotationRecord } from '../types/vti';
 import { generateId } from '../utils/quoteHelpers';
 
 interface CompliancePanelProps {
   quote: QuotationRecord;
+  llmConfig?: LlmPreference;
   onUpdate: (next: QuotationRecord) => void;
 }
 
-export function CompliancePanel({ quote, onUpdate }: CompliancePanelProps) {
+export function CompliancePanel({ quote, llmConfig, onUpdate }: CompliancePanelProps) {
   const [isDrafting, setIsDrafting] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [extraNotes, setExtraNotes] = useState('');
@@ -92,6 +93,8 @@ export function CompliancePanel({ quote, onUpdate }: CompliancePanelProps) {
           tenderNotes:
             extraNotes.trim() ||
             quote.complianceRisks.map((r) => `${r.clause}: ${r.requirement}`).join('\n'),
+          provider: llmConfig?.provider,
+          model: llmConfig?.model,
         }),
       });
       const rawText = await resp.text();
@@ -110,7 +113,7 @@ export function CompliancePanel({ quote, onUpdate }: CompliancePanelProps) {
       } catch {
         if (resp.status === 404) {
           throw new Error(
-            'The deviation drafting endpoint (/api/rfq/draft-deviations) was not found on this deployment. Redeploy with the latest serverless API routes and ensure GEMINI_API_KEY is configured.'
+            'The deviation drafting endpoint (/api/rfq/draft-deviations) was not found on this deployment. Redeploy with the latest serverless API routes and configure a provider key (GEMINI_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY).'
           );
         }
         throw new Error(

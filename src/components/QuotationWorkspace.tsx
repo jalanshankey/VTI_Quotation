@@ -846,7 +846,11 @@ export function QuotationWorkspace({
       {/* TAB: COMPLIANCE & DEVIATIONS */}
       {activeTab === 'compliance' && (
         <div className="no-print">
-          <CompliancePanel quote={quote} onUpdate={onUpdate} />
+          <CompliancePanel
+            quote={quote}
+            llmConfig={settings.llmConfig}
+            onUpdate={onUpdate}
+          />
         </div>
       )}
 

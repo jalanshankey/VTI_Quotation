@@ -1,6 +1,12 @@
-import React, { useRef, useState } from 'react';
-import { Download, RotateCcw, Upload } from 'lucide-react';
-import { QuotationRecord, WorkspaceSettings } from '../types/vti';
+import React, { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, Cpu, Download, RotateCcw, Upload } from 'lucide-react';
+import {
+  LlmProviderId,
+  LlmProviderStatus,
+  QuotationRecord,
+  WorkspaceSettings,
+} from '../types/vti';
+import { FALLBACK_PROVIDERS, fetchLlmProviders } from '../utils/llmProviders';
 
 interface CompanySettingsViewProps {
   settings: WorkspaceSettings;
@@ -18,7 +24,23 @@ export function CompanySettingsView({
   onResetSamples,
 }: CompanySettingsViewProps) {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [providers, setProviders] = useState<LlmProviderStatus[]>(FALLBACK_PROVIDERS);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchLlmProviders().then((data) => {
+      if (active) setProviders(data.providers);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedProviderId: LlmProviderId = settings.llmConfig?.provider || 'gemini';
+  const activeProvider =
+    providers.find((p) => p.id === selectedProviderId) || providers[0];
+  const selectedModel = settings.llmConfig?.model || activeProvider.defaultModel;
 
   const notify = (msg: string) => {
     setSavedNotice(msg);
@@ -107,6 +129,114 @@ export function CompanySettingsView({
           {savedNotice}
         </div>
       )}
+
+      {/* AI Model Providers */}
+      <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 inline-flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-blue-700" />
+              AI Model Providers
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Choose your default external model provider for RFQ parsing and deviation drafting. API keys are managed strictly through server or Vercel environment variables.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+          <div>
+            <label className="block text-slate-600 mb-1">Default Provider</label>
+            <select
+              value={selectedProviderId}
+              onChange={(e) => {
+                const nextId = e.target.value as LlmProviderId;
+                const found = providers.find((p) => p.id === nextId);
+                onSaveSettings({
+                  ...settings,
+                  llmConfig: {
+                    provider: nextId,
+                    model: found?.defaultModel || 'gemini-helium',
+                  },
+                });
+                notify(`Default provider set to ${found?.label || nextId}.`);
+              }}
+              className="w-full h-9 px-2.5 border border-slate-300 rounded-lg bg-white text-slate-900"
+            >
+              {providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label} {p.configured ? '· Ready on server' : '· Env var needed'}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-slate-600 mb-1">Default Model</label>
+            {selectedProviderId === 'custom' ? (
+              <input
+                value={selectedModel}
+                onChange={(e) =>
+                  onSaveSettings({
+                    ...settings,
+                    llmConfig: {
+                      provider: selectedProviderId,
+                      model: e.target.value,
+                    },
+                  })
+                }
+                placeholder="e.g. gpt-4o-mini or llama-3.3-70b-versatile"
+                className="w-full h-9 px-2.5 border border-slate-300 rounded-lg font-mono text-slate-900"
+              />
+            ) : (
+              <select
+                value={selectedModel}
+                onChange={(e) =>
+                  onSaveSettings({
+                    ...settings,
+                    llmConfig: {
+                      provider: selectedProviderId,
+                      model: e.target.value,
+                    },
+                  })
+                }
+                className="w-full h-9 px-2.5 border border-slate-300 rounded-lg bg-white font-mono text-slate-900"
+              >
+                {activeProvider.models.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
+
+        <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+          {providers.map((p) => (
+            <div
+              key={p.id}
+              className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-50/50 text-xs"
+            >
+              <div className="min-w-0">
+                <div className="font-medium text-slate-900 flex items-center gap-1.5">
+                  {p.configured && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                  {p.label}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                  {p.requiredEnvVars.join(' · ')}
+                </div>
+              </div>
+              <span
+                className={`text-[11px] font-medium whitespace-nowrap ${
+                  p.configured ? 'text-emerald-700' : 'text-slate-500'
+                }`}
+              >
+                {p.configured ? 'Configured' : 'Set on server / Vercel'}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* Entities */}
       <div className="space-y-4">

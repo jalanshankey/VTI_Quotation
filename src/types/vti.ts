@@ -179,6 +179,25 @@ export interface PriceBankEntry {
   quotedDate: string;
 }
 
+export type LlmProviderId = 'gemini' | 'openai' | 'anthropic' | 'custom';
+
+export interface LlmProviderStatus {
+  id: LlmProviderId;
+  label: string;
+  vendor: string;
+  configured: boolean;
+  defaultModel: string;
+  models: string[];
+  requiredEnvVars: string[];
+  supportsPdfDirect: boolean;
+  supportsImages: boolean;
+}
+
+export interface LlmPreference {
+  provider: LlmProviderId;
+  model: string;
+}
+
 export interface WorkspaceSettings {
   entities: CompanyEntity[];
   signatories: SignatoryProfile[];
@@ -186,6 +205,7 @@ export interface WorkspaceSettings {
   defaultTerms: CommercialTerms;
   defaultCurrency: CurrencyCode;
   nextSequenceNumber: number;
+  llmConfig?: LlmPreference;
 }
 
 export interface FamilyMeta {

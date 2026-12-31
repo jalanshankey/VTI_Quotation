@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import {
   analyzeRfqPayload,
   draftDeviationsPayload,
+  getProviderStatuses,
   type IncomingAttachment,
 } from './api/_rfqCore.ts';
 
@@ -19,7 +20,17 @@ const app = express();
 app.use(express.json({ limit: '25mb' }));
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, hasGeminiKey: Boolean(process.env.GEMINI_API_KEY) });
+  const { defaultProvider, providers } = getProviderStatuses();
+  res.json({
+    ok: true,
+    hasGeminiKey: Boolean(providers.find((p) => p.id === 'gemini')?.configured),
+    defaultProvider,
+    configuredProviders: providers.filter((p) => p.configured).map((p) => p.id),
+  });
+});
+
+app.get('/api/llm/providers', (_req, res) => {
+  res.json(getProviderStatuses());
 });
 
 app.post('/api/rfq/analyze', async (req, res) => {
@@ -28,6 +39,8 @@ app.post('/api/rfq/analyze', async (req, res) => {
       emailText?: string;
       attachments?: IncomingAttachment[];
       currencyHint?: string;
+      provider?: string;
+      model?: string;
     };
     const result = await analyzeRfqPayload(body);
     res.status(result.status).json(result.payload);
@@ -35,7 +48,11 @@ app.post('/api/rfq/analyze', async (req, res) => {
     const message =
       err instanceof Error ? err.message : 'Unexpected server error while analyzing RFQ.';
     console.error('[api/rfq/analyze] error:', message);
-    const status = message.includes('GEMINI_API_KEY') ? 503 : 500;
+    const status = message.includes('is not configured on the server')
+      ? 503
+      : message.includes('Unsupported LLM provider') || message.includes('Invalid model')
+        ? 400
+        : 500;
     res.status(status).json({ error: message });
   }
 });
@@ -47,13 +64,19 @@ app.post('/api/rfq/draft-deviations', async (req, res) => {
       customerCompany?: string;
       tenderNotes?: string;
       currentTerms?: Record<string, string>;
+      provider?: string;
+      model?: string;
     };
     const result = await draftDeviationsPayload(body);
     res.status(result.status).json(result.payload);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unable to draft deviations.';
     console.error('[api/rfq/draft-deviations] error:', message);
-    const status = message.includes('GEMINI_API_KEY') ? 503 : 500;
+    const status = message.includes('is not configured on the server')
+      ? 503
+      : message.includes('Unsupported LLM provider') || message.includes('Invalid model')
+        ? 400
+        : 500;
     res.status(status).json({ error: message });
   }
 });

@@ -25,13 +25,19 @@ export default async function handler(req: VercelReq, res: VercelRes) {
       customerCompany?: string;
       tenderNotes?: string;
       currentTerms?: Record<string, string>;
+      provider?: string;
+      model?: string;
     };
     const result = await draftDeviationsPayload(body);
     res.status(result.status).json(result.payload);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unable to draft deviations.';
     console.error('[api/rfq/draft-deviations] error:', message);
-    const status = message.includes('GEMINI_API_KEY') ? 503 : 500;
+    const status = message.includes('is not configured on the server')
+      ? 503
+      : message.includes('Unsupported LLM provider') || message.includes('Invalid model')
+        ? 400
+        : 500;
     res.status(status).json({ error: message });
   }
 }
