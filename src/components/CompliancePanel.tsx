@@ -94,7 +94,8 @@ export function CompliancePanel({ quote, onUpdate }: CompliancePanelProps) {
             quote.complianceRisks.map((r) => `${r.clause}: ${r.requirement}`).join('\n'),
         }),
       });
-      const payload = (await resp.json()) as {
+      const rawText = await resp.text();
+      let payload: {
         deviations?: Array<{
           annexureGroup: string;
           documentClause: string;
@@ -103,7 +104,19 @@ export function CompliancePanel({ quote, onUpdate }: CompliancePanelProps) {
           proposedDeviation: string;
         }>;
         error?: string;
-      };
+      } = {};
+      try {
+        payload = rawText ? (JSON.parse(rawText) as typeof payload) : {};
+      } catch {
+        if (resp.status === 404) {
+          throw new Error(
+            'The deviation drafting endpoint (/api/rfq/draft-deviations) was not found on this deployment. Redeploy with the latest serverless API routes and ensure GEMINI_API_KEY is configured.'
+          );
+        }
+        throw new Error(
+          `Server returned an unexpected response (HTTP ${resp.status}). ${rawText.slice(0, 120)}`
+        );
+      }
       if (!resp.ok || !payload.deviations) {
         throw new Error(payload.error || 'Could not draft deviation wording.');
       }

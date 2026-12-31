@@ -47,14 +47,13 @@ export function PrintableQuotation({
             {/* VTI Letterhead Header */}
             <div className="flex items-start justify-between gap-4 border-b-2 border-slate-900 pb-3 mb-3">
               <div className="flex items-center gap-3">
-                <svg
-                  viewBox="0 0 40 40"
-                  className="w-10 h-10 shrink-0"
-                  aria-label="VTI Emblem"
-                >
-                  <polygon points="4,8 20,34 36,8 29,8 20,23 11,8" fill="#1e3a8a" />
-                  <polygon points="14,8 20,18 26,8" fill="#dc2626" />
-                </svg>
+                <div className="bg-[#0b1a36] rounded px-2 py-1.5 shrink-0 flex items-center justify-center">
+                  <img
+                    src="/assets/aistudio/logo_png_6e333f83.jpeg"
+                    alt="VTI Group logo"
+                    className="h-7 w-auto object-contain mix-blend-lighten"
+                  />
+                </div>
                 <div>
                   <div className="text-lg font-bold tracking-tight text-slate-900 leading-tight font-display">
                     {entity.companyName}

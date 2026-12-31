@@ -214,16 +214,12 @@ export default function App() {
     <div className="min-h-screen flex bg-slate-100 text-slate-900">
       {/* Desktop Sidebar — Deep VTI Navy */}
       <aside className="no-print hidden lg:flex lg:flex-col w-60 shrink-0 bg-[#0b1a36] text-slate-200 border-r border-[#162a52] sticky top-0 h-screen">
-        <div className="h-16 px-5 flex items-center gap-2.5 border-b border-white/10 shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center shrink-0 shadow-sm">
-            <svg viewBox="0 0 36 36" className="w-5 h-5" aria-hidden="true">
-              <polygon points="3,6 18,30 33,6 26,6 18,20 10,6" fill="#1e3a8a" />
-              <polygon points="12,6 18,16 24,6" fill="#dc2626" />
-            </svg>
-          </div>
-          <span className="font-display font-bold text-sm tracking-tight text-white whitespace-nowrap">
-            VTI Studio
-          </span>
+        <div className="h-16 px-4 flex items-center border-b border-white/10 shrink-0">
+          <img
+            src="/assets/aistudio/logo_png_6e333f83.jpeg"
+            alt="VTI Group - Valve-Tech Industries"
+            className="h-9 w-auto max-w-full object-contain mix-blend-lighten select-none"
+          />
         </div>
 
         <nav className="flex-1 p-3 space-y-1">
@@ -266,17 +262,11 @@ export default function App() {
           />
           <aside className="relative w-64 max-w-[80vw] bg-[#0b1a36] text-slate-200 h-full border-r border-[#162a52] flex flex-col">
             <div className="h-14 px-4 flex items-center justify-between border-b border-white/10">
-              <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-md bg-white flex items-center justify-center shrink-0">
-                  <svg viewBox="0 0 36 36" className="w-4 h-4" aria-hidden="true">
-                    <polygon points="3,6 18,30 33,6 26,6 18,20 10,6" fill="#1e3a8a" />
-                    <polygon points="12,6 18,16 24,6" fill="#dc2626" />
-                  </svg>
-                </div>
-                <span className="font-display font-bold text-sm text-white">
-                  VTI Studio
-                </span>
-              </div>
+              <img
+                src="/assets/aistudio/logo_png_6e333f83.jpeg"
+                alt="VTI Group - Valve-Tech Industries"
+                className="h-8 w-auto max-w-[180px] object-contain mix-blend-lighten select-none"
+              />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}

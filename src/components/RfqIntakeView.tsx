@@ -267,7 +267,31 @@ export function RfqIntakeView({
         }),
       });
 
-      const payload = (await resp.json()) as { analysis?: ApiAnalysisResult; error?: string };
+      const rawText = await resp.text();
+      let payload: { analysis?: ApiAnalysisResult; error?: string } = {};
+      try {
+        payload = rawText ? (JSON.parse(rawText) as { analysis?: ApiAnalysisResult; error?: string }) : {};
+      } catch {
+        if (resp.status === 404) {
+          throw new Error(
+            'The RFQ analysis endpoint (/api/rfq/analyze) was not found on this deployment. Redeploy with the latest serverless API routes and ensure GEMINI_API_KEY is set in your hosting environment variables.'
+          );
+        }
+        if (resp.status === 413) {
+          throw new Error(
+            'The uploaded attachments are too large for this server request. Please compress or split large PDFs (keep total upload under ~3.5 MB on Vercel).'
+          );
+        }
+        if (resp.status === 504) {
+          throw new Error(
+            'The server timed out while reading the PDF. Please try attaching fewer pages or pasting the BOQ text/Excel file.'
+          );
+        }
+        throw new Error(
+          `Server returned an unexpected response (HTTP ${resp.status}). ${rawText.slice(0, 120)}`
+        );
+      }
+
       if (!resp.ok || !payload.analysis) {
         throw new Error(payload.error || 'Could not analyze RFQ package.');
       }

@@ -6,7 +6,6 @@ import {
   Boxes,
   CheckCircle2,
   Database,
-  FilePlus2,
   FileText,
   IndianRupee,
   ShieldAlert,
@@ -422,7 +421,7 @@ export function DashboardView({
               Quotation Command Center
             </h1>
             <p className="text-sm text-blue-100/90 mt-1.5 leading-relaxed">
-              Track customer RFQs, valve family volumes, pricing coverage, and tender compliance risks across Valve-Tech Industries India &amp; UAE.
+              Click <strong className="text-white font-semibold">New RFQ</strong> in the top-right corner to paste a customer email and upload PDF, image, or Excel BOQs. This view tracks all saved offers, valve volumes, pricing coverage, and tender risks.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-blue-100/85">
               <span>
@@ -460,14 +459,6 @@ export function DashboardView({
             >
               <Database className="w-3.5 h-3.5" />
               Browse Price Bank
-            </button>
-            <button
-              type="button"
-              onClick={onNavigateIntake}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-[#0b1a36] bg-white hover:bg-blue-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shadow-sm"
-            >
-              <FilePlus2 className="w-3.5 h-3.5 text-[#1e3a8a]" />
-              Analyze New RFQ
             </button>
           </div>
         </div>
