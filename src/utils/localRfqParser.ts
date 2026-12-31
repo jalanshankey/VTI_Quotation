@@ -23,6 +23,7 @@ export interface LocalParsedItem {
   ratingClass: string;
   endConnection: string;
   bodyCover: string;
+  sidePiece?: string;
   trimPrimary: string;
   trimSeat: string;
   trimSecondary: string;
@@ -145,12 +146,13 @@ function isPlasticRegret(text: string): boolean {
 type CanonicalField =
   | 'tagNo'
   | 'valveType'
+  | 'details'
   | 'qty'
   | 'size'
   | 'ratingClass'
   | 'endConnection'
   | 'bodyCover'
-  | 'bonnet'
+  | 'sidePiece'
   | 'trimPrimary'
   | 'trimSeat'
   | 'trimSecondary'
@@ -172,19 +174,20 @@ type CanonicalField =
 
 const HEADER_RULES: Array<[CanonicalField, RegExp]> = [
   ['tagNo', /\b(tag\s*no|tag|valve\s*tag|item\s*code|pid\s*no|ga\s*no)\b/i],
-  ['valveType', /(type\s*of\s*valve|valve\s*type|item\s*desc|description|particulars|nomenclature|speci?fication)/i],
+  ['valveType', /(type\s*of\s*valve|valve\s*type|item\s*desc|description|particulars|nomenclature|speci?fication|short\s*text)/i],
+  ['details', /\b(details?|item\s*details?|spec\s*details?|technical\s*details?|long\s*text|valve\s*details?)\b/i],
   ['qty', /\b(qty|quantity|nos|reqd|required\s*qty)\b/i],
   ['waterLevelMm', /(water\s*level|head\s*level)/i],
   ['platformLevelMm', /(platform|operating\s*level)/i],
   ['size', /\b(size|dn|nb|w\s*x\s*h|nominal\s*size|diameter)\b/i],
   ['ratingClass', /(pressure\s*class|class\s*rating|\brating\b|\bclass\b|\bpn\b)/i],
   ['endConnection', /(end\s*conn|end\s*type|\bends?\b)/i],
-  ['bodyCover', /(moc\s*of\s*body|body\s*moc|body\s*\/?\s*cover|body\s*material|\bbody\b|\bm\.?o\.?c\.?\b)/i],
-  ['bonnet', /(moc\s*of\s*bonnet|bonnet)/i],
-  ['trimPrimary', /(moc\s*of\s*disc|disc|wedge|ball|plug|diaphragm|\btrim\b)/i],
-  ['trimSeat', /(moc\s*of\s*seat|\bseat\b|\bseal\b)/i],
-  ['trimSecondary', /(moc\s*of\s*stem|stem|shaft|hinge|spindle)/i],
-  ['operation', /(actuation|operation|operator|drive)/i],
+  ['sidePiece', /(side\s*pi?e?ce|end\s*pi?e?ce|end\s*cover|moc\s*of\s*bonnet|\bbonnet\b|body\s*cover|\bcover\b)/i],
+  ['bodyCover', /(moc\s*of\s*body|body\s*moc|body\s*material|body\s*casing|\bcasing\b|\bbody\b|\bm\.?o\.?c\.?\b)/i],
+  ['trimPrimary', /(obturator|moc\s*of\s*disc|closure\s*member|\bdis[ck]\b|\bwedge\b|\bball\b|\bplug\b|\bvane\b|flapper|diaphragm|\btrim\b)/i],
+  ['trimSeat', /(moc\s*of\s*seat|body\s*seat|seat\s*ring|soft\s*seat|\bseat\b|\bseal\b|\bliner\b|\blining\b)/i],
+  ['trimSecondary', /(moc\s*of\s*stem|\bshaft\b|\bstem\b|\bspindle\b|hinge)/i],
+  ['operation', /(actuation|operation|operator|actuator|drive|lever\s*\/\s*gear)/i],
   ['application', /(service\s*media|service|media|fluid|application)/i],
   ['designStd', /(design\s*std|design\s*standard|valve\s*standard)/i],
   ['testingStd', /(test(?:ing)?\s*std|test(?:ing)?\s*standard)/i],
@@ -198,6 +201,249 @@ const HEADER_RULES: Array<[CanonicalField, RegExp]> = [
   ['gasket', /gasket/i],
   ['remarks', /(remark|special\s*req|additional\s*req|notes?)/i],
 ];
+
+function isEmptySpec(val: string | undefined): boolean {
+  if (!val) return true;
+  const t = val.trim();
+  return !t || t === '-' || t === '—' || /^(n\/?a|nil|tbd|refer\s*spec)$/i.test(t);
+}
+
+function cleanExtractedSpec(val: string): string {
+  return val
+    .replace(/^[\s:=-]+/, '')
+    .replace(/[\s,;/|.-]+$/, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
+export interface ExtractedSpecFields {
+  bodyCover?: string;
+  sidePiece?: string;
+  trimPrimary?: string;
+  trimSeat?: string;
+  trimSecondary?: string;
+  operation?: string;
+  size?: string;
+  ratingClass?: string;
+  endConnection?: string;
+  designStd?: string;
+  testingStd?: string;
+}
+
+const STOP_LABEL =
+  '(?:body|side\\s*pi?e?ce|end\\s*pi?e?ce|bonnet|cover|obturator|dis[ck]|ball|wedge|plug|trim|seat|seal|liner|shaft|stem|spindle|operation|actuation|actuator|operator|drive|size|dn|nb|class|rating|pn|end\\s*conn(?:ection)?|ends?|design(?:\\s*std)?|test(?:ing)?(?:\\s*std)?|service|media|application|qty|remarks?|notes?|fasteners?|gasket|flange|ibr|fire\\s*safe)';
+
+function matchLabeledSpec(text: string, labelPattern: string): string {
+  const re = new RegExp(
+    `(?:^|[,;|\\n\\r/]|\\s{2,})\\s*(?:${labelPattern})\\s*[:=–—-]\\s*([^,;|\\n\\r]+?)(?=\\s*(?:[,;|\\n\\r]|\\b${STOP_LABEL}\\s*[:=–—-]|$))`,
+    'i'
+  );
+  const hit = text.match(re);
+  if (hit?.[1]) {
+    const cleaned = cleanExtractedSpec(hit[1]);
+    if (cleaned && !/^(yes|no|na|n\/a|-)$/i.test(cleaned)) return cleaned;
+  }
+  // Secondary match allowing inline label even without leading delimiter (e.g. "BALL VALVE BODY: WCB")
+  const inlineRe = new RegExp(
+    `\\b(?:${labelPattern})\\s*[:=–—-]\\s*([^,;|\\n\\r]+?)(?=\\s*(?:[,;|\\n\\r]|\\b${STOP_LABEL}\\s*[:=–—-]|$))`,
+    'i'
+  );
+  const hit2 = text.match(inlineRe);
+  if (hit2?.[1]) {
+    const cleaned = cleanExtractedSpec(hit2[1]);
+    if (cleaned && !/^(yes|no|na|n\/a|-)$/i.test(cleaned)) return cleaned;
+  }
+  return '';
+}
+
+function matchUnlabeledToken(text: string, pattern: RegExp): string {
+  const m = text.match(pattern);
+  return m?.[0] ? cleanExtractedSpec(m[0]) : '';
+}
+
+/**
+ * Decomposes a free-text valve description / details cell into structured columns:
+ * Body, Side Piece / Bonnet, Obturator (Disc/Ball/Wedge/Plug), Seat, Shaft / Stem, Operation, etc.
+ */
+export function extractSpecFieldsFromText(rawText: string): ExtractedSpecFields {
+  if (!rawText || !rawText.trim()) return {};
+  const text = rawText.replace(/\r/g, '\n');
+  const out: ExtractedSpecFields = {};
+
+  // 1) Labeled extraction (highest accuracy)
+  const body = matchLabeledSpec(text, 'body\\s*(?:moc|material|casing)?|moc\\s*of\\s*body|casing');
+  const sidePiece = matchLabeledSpec(
+    text,
+    'side\\s*pi?e?ce(?:\\s*moc)?|end\\s*pi?e?ce(?:\\s*moc)?|end\\s*cover|body\\s*cover|bonnet(?:\\s*moc)?|cover'
+  );
+  const obturator = matchLabeledSpec(
+    text,
+    'obturator(?:\\s*moc)?|moc\\s*of\\s*(?:disc|ball|wedge|plug|obturator)|closure\\s*member|dis[ck]|ball|wedge|plug|vane|trim'
+  );
+  const seat = matchLabeledSpec(
+    text,
+    'body\\s*seat|seat\\s*(?:ring|moc|material)?|moc\\s*of\\s*seat|seal(?:\\s*moc)?|liner|lining'
+  );
+  const shaft = matchLabeledSpec(
+    text,
+    'shaft(?:\\s*moc)?|stem(?:\\s*moc)?|spindle(?:\\s*moc)?|moc\\s*of\\s*(?:stem|shaft|spindle)'
+  );
+  const operation = matchLabeledSpec(
+    text,
+    'operation|actuation|actuator|operator|drive|operated\\s*by'
+  );
+  const size = matchLabeledSpec(text, 'size|dn|nb|nominal\\s*size');
+  const ratingClass = matchLabeledSpec(text, 'pressure\\s*class|class\\s*rating|rating|class|pn');
+  const endConn = matchLabeledSpec(text, 'end\\s*conn(?:ection)?|end\\s*type|ends');
+  const designStd = matchLabeledSpec(text, 'design\\s*(?:std|standard)|valve\\s*std');
+  const testingStd = matchLabeledSpec(text, 'test(?:ing)?\\s*(?:std|standard)');
+
+  if (body) out.bodyCover = body;
+  if (sidePiece) out.sidePiece = sidePiece;
+  if (obturator) out.trimPrimary = obturator;
+  if (seat) out.trimSeat = seat;
+  if (shaft) out.trimSecondary = shaft;
+  if (operation) out.operation = operation;
+  if (size) out.size = size;
+  if (ratingClass) out.ratingClass = ratingClass;
+  if (endConn) out.endConnection = endConn;
+  if (designStd) out.designStd = designStd;
+  if (testingStd) out.testingStd = testingStd;
+
+  // 2) Smart fallback for compact unlabeled specs (e.g. "BALL VALVE 50MM 150# WCB / SS316 / PTFE / GEAR OPERATED")
+  if (!out.bodyCover) {
+    const bodyToken = matchUnlabeledToken(
+      text,
+      /\b(?:ASTM\s+A\d{3}\s+(?:GR\.?\s*)?(?:WCB|WC6|WC9|LCB|CF8M?|CF3M?|CN7M|CA15|F316L?|F304L?|F11|F22|A105)|(?:IS\s*210\s*)?FG\s*260|SG\s*IRON|DUCTILE\s*IRON|CAST\s*IRON|CAST\s*STEEL|GGG\s*40|WCB|CF8M|CF8|CF3M|A105|LCB|SS\s*316L?|SS\s*304L?|CI\s*BODY|DI\s*BODY)\b/i
+    );
+    if (bodyToken) out.bodyCover = bodyToken;
+  }
+
+  if (!out.trimSeat) {
+    const seatToken = matchUnlabeledToken(
+      text,
+      /\b(?:R-?PTFE|PTFE|EPDM|VITON|FKM|NBR|NITRILE|NEOPRENE|STELLITED?|STELLITE\s*6|METAL\s*SEAT(?:ED)?|PEEK|RTFE|DEVLON|NYLON|BUNA[\s-]*N|HYPALON)\b(?:\s*SEAT)?/i
+    );
+    if (seatToken) out.trimSeat = seatToken;
+  }
+
+  if (!out.operation) {
+    const opToken = matchUnlabeledToken(
+      text,
+      /\b(?:PNEUMATIC(?:ALLY)?\s*(?:ACTUATED|OPERATED|CYLINDER)?|ELECTRIC(?:ALLY)?\s*(?:ACTUATED|OPERATED)|MOTORIZED|MOTORISED|MOV|GEAR\s*(?:BOX|OPERATED)?|WORM\s*GEAR|BEVEL\s*GEAR|HAND[\s-]*WHEEL(?:\s*OPERATED)?|LEVER(?:\s*OPERATED)?|WRENCH(?:\s*OPERATED)?|CHAIN\s*WHEEL|HYDRAULIC(?:ALLY)?\s*(?:ACTUATED|OPERATED)|SELF[\s-]*ACTING|HEADSTOCK)\b/i
+    );
+    if (opToken) out.operation = opToken;
+  }
+
+  if (!out.ratingClass) {
+    const classToken = matchUnlabeledToken(
+      text,
+      /\b(?:(?:CLASS|CL\.?)\s*(?:150|300|600|800|900|1500|2500)#?|(?:150|300|600|800|900|1500|2500)#|PN\s*(?:6|10|16|20|25|40|63|100))\b/i
+    );
+    if (classToken) out.ratingClass = classToken;
+  }
+
+  if (!out.size) {
+    const sizeToken = matchUnlabeledToken(
+      text,
+      /\b(?:DN\s*\d{2,4}|NB\s*\d{2,4}|\d{1,4}\s*MM|\d{1,2}(?:\.\d+)?\s*(?:"|INCH))\b/i
+    );
+    if (sizeToken) out.size = sizeToken;
+  }
+
+  if (!out.endConnection) {
+    const endToken = matchUnlabeledToken(
+      text,
+      /\b(?:FLANGED(?:\s+END)?(?:\s+ASME\s+B16\.\d+(?:\s+RF|\s+FF|\s+RTJ)?)?|WAFER|LUG(?:GED)?|DOUBLE\s*FLANGED|BUTT\s*WELD|SOCKET\s*WELD|SCREWED|NPT|BSP|TRI[\s-]*CLAMP|BW|SW|RF|FF)\b/i
+    );
+    if (endToken) out.endConnection = endToken;
+  }
+
+  if (!out.designStd) {
+    const stdToken = matchUnlabeledToken(
+      text,
+      /\b(?:API\s*600|API\s*602|API\s*603|API\s*609|API\s*6D|API\s*599|ISO\s*17292|BS\s*1868|BS\s*1873|BS\s*5351|EN\s*593|AWWA\s*C504|IS\s*14846|IS\s*13095|IS\s*5312|MSS\s*SP[\s-]*81)\b/i
+    );
+    if (stdToken) out.designStd = stdToken;
+  }
+
+  if (!out.testingStd) {
+    const testToken = matchUnlabeledToken(
+      text,
+      /\b(?:API\s*598|EN\s*12266(?:-\d)?|ISO\s*5208|BS\s*6755)\b/i
+    );
+    if (testToken) out.testingStd = testToken;
+  }
+
+  return out;
+}
+
+/**
+ * Re-parses existing quotation line items to populate empty Body, Side Piece, Obturator, Seat,
+ * Shaft, Operation, Size, Class, End Connection, and Standards fields from Details/Description text.
+ */
+export function autoSegregateItemsFromDetails<
+  T extends {
+    valveType: string;
+    family: ValveFamily;
+    size: string;
+    ratingClass: string;
+    endConnection: string;
+    designStd: string;
+    testingStd: string;
+    bodyCover: string;
+    sidePiece?: string;
+    trimPrimary: string;
+    trimSeat: string;
+    trimSecondary: string;
+    operation: string;
+    additionalRequirement: string;
+    remarks?: string;
+  },
+>(items: T[]): { items: T[]; updatedRows: number } {
+  let updatedRows = 0;
+
+  const next = items.map((item) => {
+    const combined = [item.valveType, item.additionalRequirement, item.remarks]
+      .filter(Boolean)
+      .join(' | ');
+    const parsed = extractSpecFieldsFromText(combined);
+    let changed = false;
+    const copy = { ...item };
+
+    const applyIfEmpty = (
+      key: keyof ExtractedSpecFields,
+      val: string | undefined
+    ) => {
+      if (!val) return;
+      const current = copy[key];
+      if (isEmptySpec(current)) {
+        (copy as Record<string, unknown>)[key] = val;
+        changed = true;
+      }
+    };
+
+    applyIfEmpty('bodyCover', parsed.bodyCover);
+    applyIfEmpty('sidePiece', parsed.sidePiece);
+    applyIfEmpty('trimPrimary', parsed.trimPrimary);
+    applyIfEmpty('trimSeat', parsed.trimSeat);
+    if (copy.family !== 'PLUG') {
+      applyIfEmpty('trimSecondary', parsed.trimSecondary);
+    }
+    applyIfEmpty('operation', parsed.operation);
+    applyIfEmpty('size', parsed.size);
+    applyIfEmpty('ratingClass', parsed.ratingClass);
+    applyIfEmpty('endConnection', parsed.endConnection);
+    applyIfEmpty('designStd', parsed.designStd);
+    applyIfEmpty('testingStd', parsed.testingStd);
+
+    if (changed) updatedRows += 1;
+    return copy;
+  });
+
+  return { items: next, updatedRows };
+}
 
 function matchHeaderCell(cell: string): CanonicalField | null {
   const normalized = cell.replace(/\s+/g, ' ').trim();
@@ -305,24 +551,27 @@ function parseRowsAsItems(rows: unknown[][]): { items: LocalParsedItem[]; header
     };
 
     const rawType = get('valveType');
+    const rawDetails = get('details');
     const rawSize = get('size');
     const rawTag = get('tagNo');
     const rawLoc = get('location');
     const rawQtyStr = get('qty');
 
     // Skip empty/footer/total rows
-    if (!rawType && !rawSize && !rawTag && !rawLoc) continue;
-    const joined = `${rawTag} ${rawType}`.toLowerCase();
+    if (!rawType && !rawDetails && !rawSize && !rawTag && !rawLoc) continue;
+    const joined = `${rawTag} ${rawType} ${rawDetails}`.toLowerCase();
     if (/^(total|grand\s*total|sl\.?\s*no|sr\.?\s*no|note[:\s])/i.test(joined.trim())) continue;
 
     const qty = parsePositiveNumber(rawQtyStr) || 1;
-    const family = classifyValveFamily(`${rawType} ${rawSize} ${rawLoc}`, rawTag);
-    const bodyBase = get('bodyCover');
-    const bonnet = get('bonnet');
-    const bodyCover =
-      bodyBase && bonnet && bonnet.toLowerCase() !== 'same as body' && !bonnet.toLowerCase().includes(bodyBase.toLowerCase())
-        ? `${bodyBase} / ${bonnet}`
-        : bodyBase || bonnet || '-';
+    const remarks = get('remarks');
+    const detailBlob = [rawDetails, rawType, remarks].filter(Boolean).join(' | ');
+    const extracted = extractSpecFieldsFromText(detailBlob);
+
+    const family = classifyValveFamily(`${rawType} ${rawDetails} ${rawSize} ${rawLoc}`, rawTag);
+    const bodyBase = get('bodyCover') || extracted.bodyCover || '';
+    const sidePieceVal = get('sidePiece') || extracted.sidePiece || '';
+    const bodyCover = bodyBase || '-';
+    const sidePiece = sidePieceVal || '-';
 
     const extraParts: string[] = [];
     const ibr = get('ibr');
@@ -332,8 +581,8 @@ function parseRowsAsItems(rows: unknown[][]): { items: LocalParsedItem[]; header
     const fasteners = get('fasteners');
     const gasket = get('gasket');
     const leakage = get('leakageClass');
-    const remarks = get('remarks');
 
+    if (rawDetails && rawType && rawDetails !== rawType) extraParts.push(rawDetails);
     if (ibr && !/^no|non[\s-]*ibr|na|-$/i.test(ibr)) extraParts.push(`IBR: ${ibr}`);
     if (fireSafe && !/^no|na|-$/i.test(fireSafe)) extraParts.push(`Fire Safe: ${fireSafe}`);
     if (hazardous && !/^no|na|-$/i.test(hazardous)) extraParts.push(`Hazardous: ${hazardous}`);
@@ -345,6 +594,7 @@ function parseRowsAsItems(rows: unknown[][]): { items: LocalParsedItem[]; header
 
     const valveType =
       rawType ||
+      rawDetails ||
       (family === 'SLUICE_GATE'
         ? 'RECTANGULAR SLUICE GATE'
         : `${family.replace('_', ' ')} VALVE`);
@@ -356,16 +606,23 @@ function parseRowsAsItems(rows: unknown[][]): { items: LocalParsedItem[]; header
       valveType,
       qty: Math.round(qty),
       application: get('application') || rawLoc || 'NIL',
-      designStd: get('designStd') || '-',
-      testingStd: get('testingStd') || '-',
-      size: rawSize || '-',
-      ratingClass: get('ratingClass') || '-',
-      endConnection: get('endConnection') || (family === 'SLUICE_GATE' ? 'Wall Mounted' : '-'),
+      designStd: get('designStd') || extracted.designStd || '-',
+      testingStd: get('testingStd') || extracted.testingStd || '-',
+      size: rawSize || extracted.size || '-',
+      ratingClass: get('ratingClass') || extracted.ratingClass || '-',
+      endConnection:
+        get('endConnection') ||
+        extracted.endConnection ||
+        (family === 'SLUICE_GATE' ? 'Wall Mounted' : '-'),
       bodyCover,
-      trimPrimary: get('trimPrimary') || '-',
-      trimSeat: get('trimSeat') || '-',
-      trimSecondary: family === 'PLUG' ? '' : get('trimSecondary') || '-',
-      operation: get('operation') || (family === 'SLUICE_GATE' ? 'Manual / As per spec' : '-'),
+      sidePiece,
+      trimPrimary: get('trimPrimary') || extracted.trimPrimary || '-',
+      trimSeat: get('trimSeat') || extracted.trimSeat || '-',
+      trimSecondary: family === 'PLUG' ? '' : get('trimSecondary') || extracted.trimSecondary || '-',
+      operation:
+        get('operation') ||
+        extracted.operation ||
+        (family === 'SLUICE_GATE' ? 'Manual / As per spec' : '-'),
       additionalRequirement: extraParts.join(' · '),
       remarks,
       isRegret: regret,
@@ -1235,11 +1492,12 @@ export function downloadBoqTemplateXlsx(): void {
       'Valve Size (DN)',
       'Pressure Class',
       'End Connection',
-      'MOC of Body',
-      'MOC of Disc/Ball/Wedge',
-      'MOC of Seat',
-      'MOC of Stem/Shaft',
-      'Actuation Type',
+      'Body',
+      'Side Piece / Bonnet',
+      'Obturator (Disc/Ball/Wedge)',
+      'Seat',
+      'Shaft / Stem',
+      'Operation',
       'Service Media',
       'Design Standard',
       'Testing Standard',
@@ -1253,6 +1511,7 @@ export function downloadBoqTemplateXlsx(): void {
       '150',
       '150#',
       'Flanged End ASME B16.5 RF',
+      'ASTM A216 WCB',
       'ASTM A216 WCB',
       '13% Cr / CA15',
       'Stellited',
@@ -1271,6 +1530,7 @@ export function downloadBoqTemplateXlsx(): void {
       '50',
       '150#',
       'Flanged End ASME B16.5 RF',
+      'ASTM A351 CF8',
       'ASTM A351 CF8',
       'SS 316',
       'PTFE',

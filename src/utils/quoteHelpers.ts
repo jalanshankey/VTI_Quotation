@@ -282,10 +282,11 @@ export function exportQuotationToXlsx(
         'SIZE',
         'RATING/CLASS',
         'END CONNECTION',
-        'BODY / COVER',
-        'DISC / BALL / PLUG',
+        'BODY',
+        'SIDE PIECE / BONNET',
+        'OBTURATOR (DISC/BALL/PLUG)',
         'SEAT / SEAL',
-        'STEM / SHAFT',
+        'SHAFT / STEM',
         'OPERATION',
         'ADDITIONAL REQUIREMENT',
         `UNIT PRICE (${quote.currency})`,
@@ -332,6 +333,7 @@ export function exportQuotationToXlsx(
         item.ratingClass,
         item.endConnection,
         item.bodyCover,
+        item.sidePiece || '-',
         item.trimPrimary,
         item.trimSeat,
         item.family === 'PLUG' ? '-' : item.trimSecondary || '-',
@@ -342,11 +344,11 @@ export function exportQuotationToXlsx(
       ]);
     });
 
-    const totalRow: Array<string | number> = new Array(19).fill('');
+    const totalRow: Array<string | number> = new Array(20).fill('');
     totalRow[0] = 'TOTAL';
     totalRow[4] = totals.totalQty;
-    totalRow[17] = `TOTAL (${quote.currency})`;
-    totalRow[18] = mode === 'technical' ? 'QUOTED' : totals.totalValue;
+    totalRow[18] = `TOTAL (${quote.currency})`;
+    totalRow[19] = mode === 'technical' ? 'QUOTED' : totals.totalValue;
     sheetRows.push(totalRow);
 
     if (quote.notes.length > 0) {

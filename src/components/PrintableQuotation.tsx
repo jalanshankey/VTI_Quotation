@@ -180,26 +180,27 @@ export function PrintableQuotation({
           {renderHeaderAndMeta('', baseOfferRef)}
 
           <div className="overflow-x-auto">
-            <table className="print-table w-full border-collapse table-fixed text-[8.5px] leading-tight">
+            <table className="print-table w-full border-collapse table-fixed text-[8px] leading-tight">
               <colgroup>
-                <col style={{ width: '3%' }} />
-                <col style={{ width: '5.5%' }} />
-                <col style={{ width: '5.5%' }} />
-                <col style={{ width: '10%' }} />
-                <col style={{ width: '3%' }} />
-                <col style={{ width: '5.5%' }} />
-                <col style={{ width: '5%' }} />
-                <col style={{ width: '5%' }} />
+                <col style={{ width: '2.5%' }} />
+                <col style={{ width: '4.8%' }} />
+                <col style={{ width: '4.8%' }} />
+                <col style={{ width: '8.8%' }} />
+                <col style={{ width: '2.8%' }} />
+                <col style={{ width: '4.8%' }} />
+                <col style={{ width: '4.6%' }} />
                 <col style={{ width: '4.5%' }} />
-                <col style={{ width: '4%' }} />
-                <col style={{ width: '6.5%' }} />
-                <col style={{ width: '6.5%' }} />
-                <col style={{ width: '4.5%' }} />
-                <col style={{ width: '4.5%' }} />
-                <col style={{ width: '4.5%' }} />
-                <col style={{ width: '6.5%' }} />
-                <col style={{ width: '7.5%' }} />
                 <col style={{ width: '4.2%' }} />
+                <col style={{ width: '3.8%' }} />
+                <col style={{ width: '5.9%' }} />
+                <col style={{ width: '5.5%' }} />
+                <col style={{ width: '5.2%' }} />
+                <col style={{ width: '4.8%' }} />
+                <col style={{ width: '4.6%' }} />
+                <col style={{ width: '4.6%' }} />
+                <col style={{ width: '5.8%' }} />
+                <col style={{ width: '9.4%' }} />
+                <col style={{ width: '4.3%' }} />
                 <col style={{ width: '4.3%' }} />
               </colgroup>
 
@@ -216,10 +217,11 @@ export function PrintableQuotation({
                   <th className="border border-slate-400 p-1 text-left font-semibold">SIZE</th>
                   <th className="border border-slate-400 p-1 text-left font-semibold">CLASS</th>
                   <th className="border border-slate-400 p-1 text-left font-semibold">END CONN.</th>
-                  <th className="border border-slate-400 p-1 text-left font-semibold">BODY / COVER</th>
-                  <th className="border border-slate-400 p-1 text-left font-semibold">DISC / BALL / PLUG</th>
+                  <th className="border border-slate-400 p-1 text-left font-semibold">BODY</th>
+                  <th className="border border-slate-400 p-1 text-left font-semibold">SIDE PIECE</th>
+                  <th className="border border-slate-400 p-1 text-left font-semibold">OBTURATOR</th>
                   <th className="border border-slate-400 p-1 text-left font-semibold">SEAT / SEAL</th>
-                  <th className="border border-slate-400 p-1 text-left font-semibold">STEM / SHAFT</th>
+                  <th className="border border-slate-400 p-1 text-left font-semibold">SHAFT / STEM</th>
                   <th className="border border-slate-400 p-1 text-left font-semibold">OPERATION</th>
                   <th className="border border-slate-400 p-1 text-left font-semibold">ADDITIONAL REQ.</th>
                   <th className="border border-slate-400 p-1 text-right font-semibold">
@@ -282,6 +284,7 @@ export function PrintableQuotation({
                       <td className="border border-slate-300 p-1 font-mono">{item.ratingClass}</td>
                       <td className="border border-slate-300 p-1">{item.endConnection}</td>
                       <td className="border border-slate-300 p-1">{item.bodyCover}</td>
+                      <td className="border border-slate-300 p-1">{item.sidePiece || '-'}</td>
                       <td className="border border-slate-300 p-1">{item.trimPrimary}</td>
                       <td className="border border-slate-300 p-1">{item.trimSeat}</td>
                       <td className="border border-slate-300 p-1">
@@ -306,7 +309,7 @@ export function PrintableQuotation({
                   <td className="border border-slate-400 p-1 text-right font-mono tabular-nums">
                     {totals.totalQty}
                   </td>
-                  <td className="border border-slate-400 p-1 text-right" colSpan={13}>
+                  <td className="border border-slate-400 p-1 text-right" colSpan={14}>
                     TOTAL ({quote.currency})
                   </td>
                   <td className="border border-slate-400 p-1 text-right font-mono tabular-nums">

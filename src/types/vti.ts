@@ -26,6 +26,7 @@ export interface ValveLineItem {
   ratingClass: string;
   endConnection: string;
   bodyCover: string;
+  sidePiece?: string;
   trimPrimary: string;
   trimSeat: string;
   trimSecondary: string;

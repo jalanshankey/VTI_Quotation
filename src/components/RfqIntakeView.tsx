@@ -72,6 +72,7 @@ interface ApiAnalysisResult {
     ratingClass?: string;
     endConnection?: string;
     bodyCover?: string;
+    sidePiece?: string;
     trimPrimary?: string;
     trimSeat?: string;
     trimSecondary?: string;
@@ -296,6 +297,7 @@ export function RfqIntakeView({
       ratingClass: raw.ratingClass || '-',
       endConnection: raw.endConnection || '-',
       bodyCover: raw.bodyCover || '-',
+      sidePiece: raw.sidePiece || '-',
       trimPrimary: raw.trimPrimary || '-',
       trimSeat: raw.trimSeat || '-',
       trimSecondary: raw.family === 'PLUG' ? '' : raw.trimSecondary || '-',
