@@ -149,7 +149,11 @@ export function RfqIntakeView({
     enquiryRef: '',
     projectName: '',
   });
+  const [pendingLocalAnalysis, setPendingLocalAnalysis] = useState<ApiAnalysisResult | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const errorBannerRef = useRef<HTMLDivElement>(null);
+
+  const hasManualCustomerInput = Object.values(manualCustomer).some((v) => v.trim().length > 0);
 
   useEffect(() => {
     let active = true;
@@ -208,14 +212,14 @@ export function RfqIntakeView({
       currency,
       workflowType: 'standard_valves',
       executiveSummary: 'Manual quotation created directly in VTI Quotation Studio.',
-      customerCompany: '',
-      customerAddress: '',
-      contactName: '',
-      contactEmail: '',
-      contactPhone: '',
-      enquiryRef: '',
+      customerCompany: manualCustomer.company.trim(),
+      customerAddress: manualCustomer.address.trim(),
+      contactName: manualCustomer.contactName.trim(),
+      contactEmail: manualCustomer.contactEmail.trim(),
+      contactPhone: manualCustomer.contactPhone.trim(),
+      enquiryRef: manualCustomer.enquiryRef.trim(),
       enquiryDate: today,
-      projectName: '',
+      projectName: manualCustomer.projectName.trim(),
       entityId: entity.id,
       signatoryId: settings.signatories[0]?.id || 'sig-priyanka',
       preparedBy: 'MANASI',
@@ -268,9 +272,147 @@ export function RfqIntakeView({
     onQuotationCreated(quote);
   };
 
+  const finalizeQuoteFromAnalysis = (a: ApiAnalysisResult) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const baseRef =
+      a.suggestedQuoteRef && a.suggestedQuoteRef.startsWith('VTIQB')
+        ? a.suggestedQuoteRef.replace(/\s*Rev\s*\d+/i, '').trim()
+        : `VTIQB${settings.nextSequenceNumber}`;
+    const revNo = a.isRevision ? Math.max(1, a.revisionNo || 1) : 0;
+    const entity = settings.entities.find((e) => e.id === entityId) || settings.entities[0];
+
+    const items: ValveLineItem[] = (a.items || []).map((raw, idx) => ({
+      id: generateId('item'),
+      srNo: idx + 1,
+      tagNo: raw.tagNo || '',
+      valveMake: raw.isRegret ? '-' : 'VTI (VALVE-TECH)',
+      family: raw.family || 'GATE',
+      valveType: raw.valveType || '',
+      qty: Math.max(1, Number(raw.qty) || 1),
+      application: raw.application || 'NIL',
+      designStd: raw.designStd || '-',
+      testingStd: raw.testingStd || '-',
+      size: raw.size || '-',
+      ratingClass: raw.ratingClass || '-',
+      endConnection: raw.endConnection || '-',
+      bodyCover: raw.bodyCover || '-',
+      trimPrimary: raw.trimPrimary || '-',
+      trimSeat: raw.trimSeat || '-',
+      trimSecondary: raw.family === 'PLUG' ? '' : raw.trimSecondary || '-',
+      operation: raw.operation || '-',
+      additionalRequirement: raw.additionalRequirement || '',
+      remarks: raw.remarks || '',
+      unitPrice: null,
+      isRegret: Boolean(raw.isRegret),
+      regretReason: raw.regretReason,
+      location: raw.location,
+      waterLevelMm: raw.waterLevelMm,
+      platformLevelMm: raw.platformLevelMm,
+    }));
+
+    const missingDocuments: MissingDocItem[] = (a.missingDocuments || []).map((m) => ({
+      id: generateId('miss'),
+      documentName: m.documentName,
+      referencedIn: m.referencedIn || '',
+      impact: m.impact,
+      resolved: false,
+    }));
+
+    const documentDiscrepancies: DiscrepancyItem[] = (a.documentDiscrepancies || []).map((d) => ({
+      id: generateId('disc'),
+      issue: d.issue,
+      sourceA: d.sourceA || '',
+      sourceB: d.sourceB || '',
+      recommendation: d.recommendation,
+    }));
+
+    const complianceRisks: ComplianceRiskItem[] = (a.complianceRisks || []).map((r) => ({
+      id: generateId('risk'),
+      clause: r.clause,
+      requirement: r.requirement,
+      vtiDefault: r.vtiDefault || '',
+      severity: r.severity,
+      actionNeeded: r.actionNeeded,
+    }));
+
+    const deviations: DeviationRow[] = (a.deviations || []).map((d) => ({
+      id: generateId('dev'),
+      annexureGroup: d.annexureGroup,
+      documentClause: d.documentClause,
+      pageNo: d.pageNo || '-',
+      originalText: d.originalText,
+      proposedDeviation: d.proposedDeviation,
+    }));
+
+    const submissionChecklist: ChecklistItem[] = (a.submissionChecklist || []).map((c) => ({
+      id: generateId('chk'),
+      item: c.item,
+      requiresSignStamp: Boolean(c.requiresSignStamp),
+      done: false,
+    }));
+
+    const quote: QuotationRecord = {
+      id: generateId('quote'),
+      baseRef,
+      revisionNo: revNo,
+      previousOfferRef: a.previousOfferRef || undefined,
+      revisionReason: a.revisionReason || undefined,
+      quoteDate: today,
+      status: 'draft',
+      currency: a.suggestedCurrency || currency,
+      workflowType: a.workflowType || 'standard_valves',
+      executiveSummary: a.executiveSummary || 'Extracted from customer RFQ package.',
+      customerCompany: manualCustomer.company.trim() || a.customerCompany || '',
+      customerAddress: manualCustomer.address.trim() || a.customerAddress || '',
+      contactName: manualCustomer.contactName.trim() || a.contactName || '',
+      contactEmail: manualCustomer.contactEmail.trim() || a.contactEmail || '',
+      contactPhone: manualCustomer.contactPhone.trim() || a.contactPhone || '',
+      enquiryRef: manualCustomer.enquiryRef.trim() || a.enquiryRef || 'RFQ',
+      enquiryDate: a.enquiryDate || today,
+      projectName: manualCustomer.projectName.trim() || a.projectName || '',
+      entityId: entity.id,
+      signatoryId: settings.signatories[0]?.id || 'sig-priyanka',
+      preparedBy: 'MANASI',
+      docRevNo: '01 & 01/04/2019',
+      terms: {
+        ...settings.defaultTerms,
+        taxes: entity.defaultTaxLabel,
+      },
+      notes: [...settings.defaultNotes],
+      items,
+      missingDocuments,
+      documentDiscrepancies,
+      complianceRisks,
+      deviations,
+      submissionChecklist,
+      revisionHistory: [
+        {
+          revisionNo: revNo,
+          date: today,
+          quoteRef: revNo > 0 ? `${baseRef} Rev ${revNo}` : baseRef,
+          note: a.isRevision
+            ? a.revisionReason || 'Revision extracted from RFQ email thread'
+            : 'Extracted from incoming RFQ email and attachments',
+          totalValue: 0,
+        },
+      ],
+      sourceEmailText: emailText,
+      updatedAt: new Date().toISOString(),
+    };
+
+    onQuotationCreated(quote);
+  };
+
   const handleAnalyze = async () => {
-    if (!emailText.trim() && attachments.length === 0) {
-      setErrorMsg('Paste the customer RFQ email text or attach at least one BOQ / specification file.');
+    setPendingLocalAnalysis(null);
+    if (!emailText.trim() && attachments.length === 0 && !hasManualCustomerInput) {
+      setErrorMsg('Paste the customer RFQ email text, attach a BOQ / spec file, or fill in Customer & Contact Details.');
+      window.setTimeout(() => errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 30);
+      return;
+    }
+
+    if (!emailText.trim() && attachments.length === 0 && hasManualCustomerInput) {
+      handleCreateBlank();
       return;
     }
 
@@ -286,10 +428,13 @@ export function RfqIntakeView({
           files: attachments.map((att) => att.file),
           currencyHint: currency,
         });
-        if (localRes.items.length === 0 && localRes.skippedBinaryFiles.length > 0) {
-          throw new Error(
-            `No Excel/CSV/table rows found. In Built-in Parser (No AI) mode, PDF/image files (${localRes.skippedBinaryFiles.join(', ')}) cannot be OCR'd automatically—please attach an Excel/CSV BOQ (use "BOQ Template" above), paste rows from Excel into the email box, or switch to an AI provider.`
+        if (localRes.items.length === 0 && localRes.skippedBinaryFiles.length > 0 && !hasManualCustomerInput) {
+          setPendingLocalAnalysis(localRes);
+          setErrorMsg(
+            `No Excel/CSV/table rows found. In Built-in Parser (No AI) mode, PDF/image files (${localRes.skippedBinaryFiles.join(', ')}) cannot be OCR'd automatically. Upload an Excel/CSV BOQ, paste rows into the email box, switch to an AI provider, or create a draft quote below and add rows manually.`
           );
+          window.setTimeout(() => errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 30);
+          return;
         }
         a = localRes;
       } else {
@@ -371,138 +516,12 @@ export function RfqIntakeView({
 
         a = payload.analysis;
       }
-      const today = new Date().toISOString().slice(0, 10);
-      const baseRef =
-        a.suggestedQuoteRef && a.suggestedQuoteRef.startsWith('VTIQB')
-          ? a.suggestedQuoteRef.replace(/\s*Rev\s*\d+/i, '').trim()
-          : `VTIQB${settings.nextSequenceNumber}`;
-      const revNo = a.isRevision ? Math.max(1, a.revisionNo || 1) : 0;
-      const entity = settings.entities.find((e) => e.id === entityId) || settings.entities[0];
-
-      const items: ValveLineItem[] = (a.items || []).map((raw, idx) => ({
-        id: generateId('item'),
-        srNo: idx + 1,
-        tagNo: raw.tagNo || '',
-        valveMake: raw.isRegret ? '-' : 'VTI (VALVE-TECH)',
-        family: raw.family || 'GATE',
-        valveType: raw.valveType || '',
-        qty: Math.max(1, Number(raw.qty) || 1),
-        application: raw.application || 'NIL',
-        designStd: raw.designStd || '-',
-        testingStd: raw.testingStd || '-',
-        size: raw.size || '-',
-        ratingClass: raw.ratingClass || '-',
-        endConnection: raw.endConnection || '-',
-        bodyCover: raw.bodyCover || '-',
-        trimPrimary: raw.trimPrimary || '-',
-        trimSeat: raw.trimSeat || '-',
-        trimSecondary: raw.family === 'PLUG' ? '' : raw.trimSecondary || '-',
-        operation: raw.operation || '-',
-        additionalRequirement: raw.additionalRequirement || '',
-        remarks: raw.remarks || '',
-        unitPrice: null,
-        isRegret: Boolean(raw.isRegret),
-        regretReason: raw.regretReason,
-        location: raw.location,
-        waterLevelMm: raw.waterLevelMm,
-        platformLevelMm: raw.platformLevelMm,
-      }));
-
-      const missingDocuments: MissingDocItem[] = (a.missingDocuments || []).map((m) => ({
-        id: generateId('miss'),
-        documentName: m.documentName,
-        referencedIn: m.referencedIn || '',
-        impact: m.impact,
-        resolved: false,
-      }));
-
-      const documentDiscrepancies: DiscrepancyItem[] = (a.documentDiscrepancies || []).map((d) => ({
-        id: generateId('disc'),
-        issue: d.issue,
-        sourceA: d.sourceA || '',
-        sourceB: d.sourceB || '',
-        recommendation: d.recommendation,
-      }));
-
-      const complianceRisks: ComplianceRiskItem[] = (a.complianceRisks || []).map((r) => ({
-        id: generateId('risk'),
-        clause: r.clause,
-        requirement: r.requirement,
-        vtiDefault: r.vtiDefault || '',
-        severity: r.severity,
-        actionNeeded: r.actionNeeded,
-      }));
-
-      const deviations: DeviationRow[] = (a.deviations || []).map((d) => ({
-        id: generateId('dev'),
-        annexureGroup: d.annexureGroup,
-        documentClause: d.documentClause,
-        pageNo: d.pageNo || '-',
-        originalText: d.originalText,
-        proposedDeviation: d.proposedDeviation,
-      }));
-
-      const submissionChecklist: ChecklistItem[] = (a.submissionChecklist || []).map((c) => ({
-        id: generateId('chk'),
-        item: c.item,
-        requiresSignStamp: Boolean(c.requiresSignStamp),
-        done: false,
-      }));
-
-      const quote: QuotationRecord = {
-        id: generateId('quote'),
-        baseRef,
-        revisionNo: revNo,
-        previousOfferRef: a.previousOfferRef || undefined,
-        revisionReason: a.revisionReason || undefined,
-        quoteDate: today,
-        status: 'draft',
-        currency: a.suggestedCurrency || currency,
-        workflowType: a.workflowType || 'standard_valves',
-        executiveSummary: a.executiveSummary || 'Extracted from customer RFQ package.',
-        customerCompany: manualCustomer.company.trim() || a.customerCompany || '',
-        customerAddress: manualCustomer.address.trim() || a.customerAddress || '',
-        contactName: manualCustomer.contactName.trim() || a.contactName || '',
-        contactEmail: manualCustomer.contactEmail.trim() || a.contactEmail || '',
-        contactPhone: manualCustomer.contactPhone.trim() || a.contactPhone || '',
-        enquiryRef: manualCustomer.enquiryRef.trim() || a.enquiryRef || 'RFQ',
-        enquiryDate: a.enquiryDate || today,
-        projectName: manualCustomer.projectName.trim() || a.projectName || '',
-        entityId: entity.id,
-        signatoryId: settings.signatories[0]?.id || 'sig-priyanka',
-        preparedBy: 'MANASI',
-        docRevNo: '01 & 01/04/2019',
-        terms: {
-          ...settings.defaultTerms,
-          taxes: entity.defaultTaxLabel,
-        },
-        notes: [...settings.defaultNotes],
-        items,
-        missingDocuments,
-        documentDiscrepancies,
-        complianceRisks,
-        deviations,
-        submissionChecklist,
-        revisionHistory: [
-          {
-            revisionNo: revNo,
-            date: today,
-            quoteRef: revNo > 0 ? `${baseRef} Rev ${revNo}` : baseRef,
-            note: a.isRevision
-              ? a.revisionReason || 'Revision extracted from RFQ email thread'
-              : 'Extracted from incoming RFQ email and attachments',
-            totalValue: 0,
-          },
-        ],
-        sourceEmailText: emailText,
-        updatedAt: new Date().toISOString(),
-      };
-
-      onQuotationCreated(quote);
+      finalizeQuoteFromAnalysis(a);
     } catch (err: unknown) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Unable to process RFQ. Please try again.'
       );
+      window.setTimeout(() => errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 30);
     } finally {
       setIsAnalyzing(false);
     }
@@ -538,16 +557,6 @@ export function RfqIntakeView({
           </button>
         </div>
       </div>
-
-      {errorMsg && (
-        <div
-          role="alert"
-          className="flex items-start gap-3 p-4 rounded-lg border border-red-200 bg-red-50 text-red-900 text-sm"
-        >
-          <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
-          <div>{errorMsg}</div>
-        </div>
-      )}
 
       <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -798,7 +807,10 @@ export function RfqIntakeView({
               type="file"
               multiple
               accept=".pdf,.xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp,.txt,.eml"
-              onChange={(e) => handleFilesSelected(e.target.files)}
+              onChange={(e) => {
+                handleFilesSelected(e.target.files);
+                e.target.value = '';
+              }}
               className="hidden"
             />
           </div>
@@ -830,6 +842,28 @@ export function RfqIntakeView({
             </ul>
           )}
         </div>
+
+        {errorMsg && (
+          <div
+            ref={errorBannerRef}
+            role="alert"
+            className="flex flex-wrap items-start justify-between gap-3 p-4 rounded-lg border border-red-200 bg-red-50 text-red-900 text-sm"
+          >
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+              <div>{errorMsg}</div>
+            </div>
+            {pendingLocalAnalysis && (
+              <button
+                type="button"
+                onClick={() => finalizeQuoteFromAnalysis(pendingLocalAnalysis)}
+                className="px-3 py-1.5 text-xs font-medium text-red-900 bg-white border border-red-300 rounded-lg hover:bg-red-100 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Create Draft Quote Anyway
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
           <button

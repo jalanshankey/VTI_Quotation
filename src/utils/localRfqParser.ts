@@ -221,7 +221,11 @@ function extractKvLinesFromRows(rows: unknown[][], endRowIdx: number): string[] 
       for (let i = 0; i < rawCells.length; i++) {
         const cell = rawCells[i];
         const next = rawCells[i + 1];
-        if (cell.includes(':') && cell.length < 160) {
+        const trimmedCell = cell.trim();
+        if (trimmedCell.endsWith(':') && next && trimmedCell.length <= 45) {
+          kvLines.push(`${trimmedCell} ${next}`);
+          i += 1;
+        } else if (cell.includes(':') && cell.length < 160 && !trimmedCell.endsWith(':')) {
           kvLines.push(cell);
         } else if (
           next &&

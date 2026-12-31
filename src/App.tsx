@@ -109,10 +109,10 @@ export default function App() {
       if (statusFilter !== 'all' && item.status !== statusFilter) return false;
       if (!q) return true;
       return (
-        item.baseRef.toLowerCase().includes(q) ||
-        item.customerCompany.toLowerCase().includes(q) ||
-        item.projectName.toLowerCase().includes(q) ||
-        item.enquiryRef.toLowerCase().includes(q)
+        (item.baseRef || '').toLowerCase().includes(q) ||
+        (item.customerCompany || '').toLowerCase().includes(q) ||
+        (item.projectName || '').toLowerCase().includes(q) ||
+        (item.enquiryRef || '').toLowerCase().includes(q)
       );
     });
   }, [quotations, listSearch, statusFilter]);
@@ -133,6 +133,7 @@ export default function App() {
     }
     setActiveQuoteId(quote.id);
     setRoute('editor');
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const handleUpdateQuote = (next: QuotationRecord) => {

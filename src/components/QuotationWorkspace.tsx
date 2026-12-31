@@ -238,11 +238,11 @@ export function QuotationWorkspace({
 
   const missingCustomerFields = useMemo(() => {
     const missing: string[] = [];
-    if (!quote.customerCompany.trim()) missing.push('Company');
-    if (!quote.customerAddress.trim()) missing.push('Address');
-    if (!quote.contactName.trim()) missing.push('Kind Attention');
-    if (!quote.contactEmail.trim()) missing.push('Email');
-    if (!quote.contactPhone.trim()) missing.push('Phone');
+    if (!(quote.customerCompany || '').trim()) missing.push('Company');
+    if (!(quote.customerAddress || '').trim()) missing.push('Address');
+    if (!(quote.contactName || '').trim()) missing.push('Kind Attention');
+    if (!(quote.contactEmail || '').trim()) missing.push('Email');
+    if (!(quote.contactPhone || '').trim()) missing.push('Phone');
     return missing;
   }, [
     quote.customerCompany,
