@@ -7,13 +7,16 @@ import {
   FileSpreadsheet,
   Filter,
   GitBranch,
+  Hash,
   History,
   Layers,
   Plus,
   Printer,
+  RefreshCw,
   Sparkles,
   Trash2,
   Wand2,
+  X,
 } from 'lucide-react';
 import {
   CurrencyCode,
@@ -39,6 +42,13 @@ import {
   normalizeQuoteItems,
 } from '../utils/quoteHelpers';
 import { autoSegregateItemsFromDetails } from '../utils/localRfqParser';
+import {
+  buildCodeWithOverrides,
+  codifyLineItemFields,
+  decodeVtiCode,
+  generateVtiCode,
+} from '../utils/vtiCodifier';
+import { CodifierSegmentKey } from '../data/vtiCodifierTables';
 import { CompliancePanel } from './CompliancePanel';
 import { PrintableQuotation } from './PrintableQuotation';
 
@@ -92,6 +102,10 @@ export function QuotationWorkspace({
   const [showPasteBox, setShowPasteBox] = useState(false);
   const [pasteRatesText, setPasteRatesText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [inspectItemId, setInspectItemId] = useState<string | null>(null);
+  const [segmentOverrides, setSegmentOverrides] = useState<
+    Partial<Record<CodifierSegmentKey, string>>
+  >({});
 
   const entity =
     settings.entities.find((e) => e.id === quote.entityId) || settings.entities[0];
@@ -166,6 +180,8 @@ export function QuotationWorkspace({
       if (!q) return true;
       return (
         (item.tagNo || '').toLowerCase().includes(q) ||
+        (item.materialCode || '').toLowerCase().includes(q) ||
+        (item.vtiCode || '').toLowerCase().includes(q) ||
         (item.valveType || '').toLowerCase().includes(q) ||
         (item.size || '').toLowerCase().includes(q) ||
         (item.ratingClass || '').toLowerCase().includes(q) ||
@@ -238,14 +254,43 @@ export function QuotationWorkspace({
     showToast(`Auto-filled structured columns on ${updatedRows} row(s) from Details/Description.`);
   };
 
+  const handleGenerateAllVtiCodes = () => {
+    let okCount = 0;
+    let reviewCount = 0;
+    let newCodeCount = 0;
+    const nextItems = quote.items.map((item) => {
+      if (item.isRegret) return item;
+      const cod = codifyLineItemFields(item);
+      if (cod.vtiCodeStatus === 'OK') okCount += 1;
+      else if (cod.vtiCodeStatus === 'REVIEW REQUIRED') reviewCount += 1;
+      else newCodeCount += 1;
+      return { ...item, ...cod };
+    });
+    onUpdate({ ...quote, items: nextItems, updatedAt: new Date().toISOString() });
+    showToast(
+      `VTI codes generated: ${okCount} exact, ${reviewCount} review required (NA/conflict), ${newCodeCount} need new code.`
+    );
+  };
+
+  const handleRegenerateSingleCode = (item: ValveLineItem) => {
+    const cod = codifyLineItemFields(item);
+    updateItem(item.id, cod);
+    showToast(
+      cod.vtiCode
+        ? `Generated VTI code ${cod.vtiCode} (${cod.vtiCodeStatus}).`
+        : `Could not finalize code (${cod.vtiCodeStatus}) — click Inspect for details.`
+    );
+  };
+
   const handleAddItem = () => {
     const fam: ValveFamily = selectedFamily === 'ALL' ? 'GATE' : selectedFamily;
     const meta = FAMILY_META[fam];
     const nextSr = quote.items.filter((i) => i.family === fam).length + 1;
-    const newItem: ValveLineItem = {
+    const baseItem: ValveLineItem = {
       id: generateId('item'),
       srNo: nextSr,
       tagNo: '',
+      materialCode: '',
       valveMake: 'VTI (VALVE-TECH)',
       family: fam,
       valveType: fam === 'SLUICE_GATE' ? 'RECTANGULAR SLUICE GATE' : `${meta.label.toUpperCase()}`,
@@ -265,6 +310,7 @@ export function QuotationWorkspace({
       additionalRequirement: '',
       unitPrice: null,
     };
+    const newItem: ValveLineItem = { ...baseItem, ...codifyLineItemFields(baseItem) };
     onUpdate({
       ...quote,
       items: [...quote.items, newItem],
@@ -646,6 +692,15 @@ export function QuotationWorkspace({
                 </button>
                 <button
                   type="button"
+                  onClick={handleGenerateAllVtiCodes}
+                  title="Generate 31-character VTI Finished Goods codes from the embedded VTI codifier tables"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 cursor-pointer whitespace-nowrap"
+                >
+                  <Hash className="w-3.5 h-3.5" />
+                  Generate VTI Codes
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowFilters((v) => !v)}
                   className={`inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-medium border rounded-lg cursor-pointer whitespace-nowrap ${
                     activeFilterCount > 0
@@ -807,12 +862,12 @@ export function QuotationWorkspace({
 
             {/* Single-Source Line Item Grid */}
             <div className="overflow-x-auto">
-              <table className="w-full text-xs border-collapse min-w-[1680px]">
+              <table className="w-full text-xs border-collapse min-w-[1820px]">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-medium">
                     <th className="py-2.5 px-2.5 text-center w-10">#</th>
                     <th className="py-2.5 px-2 text-left w-28">Family / Ref</th>
-                    <th className="py-2.5 px-2 text-left w-24">Tag No.</th>
+                    <th className="py-2.5 px-2 text-left w-56">Tag / Mat. / VTI Code</th>
                     <th className="py-2.5 px-2 text-left min-w-[200px]">Details / Valve Type</th>
                     <th className="py-2.5 px-2 text-left w-24">Size / Class</th>
                     <th className="py-2.5 px-2 text-left w-28">Body</th>
@@ -882,15 +937,79 @@ export function QuotationWorkspace({
                                 : quote.baseRef}
                           </div>
                         </td>
-                        <td className="py-2.5 px-2">
-                          <input
-                            value={item.tagNo}
-                            onChange={(e) => updateItem(item.id, { tagNo: e.target.value })}
-                            placeholder="Tag"
-                            className="w-full px-1.5 py-1 font-mono text-[11px] bg-white border border-slate-200 rounded text-slate-900 focus:border-blue-600 focus:outline-none"
-                          />
+                        <td className="py-2.5 px-2 space-y-1">
+                          <div className="flex items-center gap-1">
+                            <span className="w-7 shrink-0 text-[9px] font-semibold text-slate-500">
+                              TAG
+                            </span>
+                            <input
+                              value={item.tagNo}
+                              onChange={(e) => updateItem(item.id, { tagNo: e.target.value })}
+                              placeholder="Customer tag"
+                              aria-label="Customer Tag No."
+                              className="w-full px-1.5 py-0.5 font-mono text-[10.5px] bg-white border border-slate-200 rounded text-slate-900 focus:border-blue-600 focus:outline-none"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <span className="w-7 shrink-0 text-[9px] font-semibold text-slate-500">
+                              MAT
+                            </span>
+                            <input
+                              value={item.materialCode || ''}
+                              onChange={(e) =>
+                                updateItem(item.id, { materialCode: e.target.value })
+                              }
+                              placeholder="Material code"
+                              aria-label="Customer Material Code"
+                              className="w-full px-1.5 py-0.5 font-mono text-[10.5px] bg-white border border-slate-200 rounded text-slate-900 focus:border-blue-600 focus:outline-none"
+                            />
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <span className="w-7 shrink-0 text-[9px] font-semibold text-blue-700">
+                              VTI
+                            </span>
+                            <input
+                              value={item.vtiCode || ''}
+                              onChange={(e) => updateItem(item.id, { vtiCode: e.target.value })}
+                              placeholder="F... (31-char)"
+                              aria-label="VTI Item Code"
+                              className="w-full px-1.5 py-0.5 font-mono text-[9.5px] bg-blue-50/40 border border-blue-200 rounded text-blue-950 focus:border-blue-600 focus:outline-none"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between gap-1 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSegmentOverrides({});
+                                setInspectItemId(item.id);
+                              }}
+                              className={`text-[9.5px] font-medium hover:underline cursor-pointer ${
+                                item.vtiCodeStatus === 'OK'
+                                  ? 'text-emerald-700'
+                                  : item.vtiCodeStatus === 'NEW CODE REQUIRED'
+                                    ? 'text-red-700'
+                                    : 'text-amber-700'
+                              }`}
+                            >
+                              {item.vtiCodeStatus === 'OK'
+                                ? 'OK · Decode'
+                                : item.vtiCodeStatus === 'NEW CODE REQUIRED'
+                                  ? 'New Code · Inspect'
+                                  : item.vtiCodeStatus === 'REVIEW REQUIRED'
+                                    ? 'Review · Inspect'
+                                    : 'Inspect VTI Code'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRegenerateSingleCode(item)}
+                              title="Regenerate VTI code from current row specs"
+                              className="p-0.5 text-slate-400 hover:text-blue-700 cursor-pointer"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                            </button>
+                          </div>
                           {decoded && (
-                            <div className="text-[10px] text-slate-500 mt-0.5 leading-tight">
+                            <div className="text-[10px] text-slate-500 leading-tight">
                               {decoded}
                             </div>
                           )}
@@ -1475,6 +1594,208 @@ export function QuotationWorkspace({
           layoutMode={printLayout}
         />
       </div>
+
+      {/* VTI Codifier Inspector / Conflict Resolver Modal */}
+      {(() => {
+        const target = inspectItemId
+          ? quote.items.find((i) => i.id === inspectItemId)
+          : undefined;
+        if (!target) return null;
+        const result =
+          Object.keys(segmentOverrides).length > 0
+            ? buildCodeWithOverrides(target, segmentOverrides)
+            : generateVtiCode(target);
+        const decodedManual =
+          target.vtiCode && target.vtiCode !== result.code
+            ? decodeVtiCode(target.vtiCode)
+            : null;
+        return (
+          <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
+              <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    VTI Item Codifier (Finished Goods · Prefix F · 31 chars)
+                  </h3>
+                  <div className="text-xs text-slate-600 truncate">
+                    Tag: {target.tagNo || '-'}
+                    {target.materialCode ? ` · Mat: ${target.materialCode}` : ''} ·{' '}
+                    {target.valveType}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectItemId(null)}
+                  className="p-1.5 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-200/70 cursor-pointer"
+                  aria-label="Close codifier inspector"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 overflow-y-auto space-y-4 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 bg-slate-50">
+                  <div>
+                    <div className="text-[10px] font-medium text-slate-500 uppercase tracking-wide">
+                      Generated VTI Code
+                    </div>
+                    <div className="font-mono text-sm font-semibold text-blue-950 mt-0.5 break-all">
+                      {result.code || '<Incomplete — resolve highlighted rows below>'}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      Length: {result.actualLength} / {result.expectedLength} · Status:{' '}
+                      <strong
+                        className={
+                          result.status === 'OK'
+                            ? 'text-emerald-700'
+                            : result.status === 'NEW CODE REQUIRED'
+                              ? 'text-red-700'
+                              : 'text-amber-700'
+                        }
+                      >
+                        {result.status}
+                      </strong>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!result.code}
+                    onClick={() => {
+                      updateItem(target.id, {
+                        vtiCode: result.code,
+                        vtiCodeStatus: result.status,
+                        vtiCodeNotes: result.notes.join(' | '),
+                      });
+                      setInspectItemId(null);
+                      showToast(`Saved VTI code ${result.code} to row.`);
+                    }}
+                    className="px-3.5 py-2 text-xs font-medium text-white bg-blue-800 hover:bg-blue-900 disabled:bg-slate-300 rounded-lg cursor-pointer whitespace-nowrap"
+                  >
+                    Apply Code to Item
+                  </button>
+                </div>
+
+                {result.notes.length > 0 && (
+                  <div className="p-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 space-y-1">
+                    {result.notes.map((n, i) => (
+                      <div key={i}>{n}</div>
+                    ))}
+                  </div>
+                )}
+
+                {result.segments.length > 0 && (
+                  <div className="border border-slate-200 rounded-lg overflow-hidden">
+                    <table className="w-full text-[11px] border-collapse">
+                      <thead>
+                        <tr className="bg-slate-100 text-slate-700">
+                          <th className="p-2 text-left font-medium">Attribute</th>
+                          <th className="p-2 text-left font-medium">Input Value</th>
+                          <th className="p-2 text-left font-medium">Matched VTI Entry</th>
+                          <th className="p-2 text-left font-medium w-28">Code</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        <tr className="bg-blue-50/40">
+                          <td className="p-2 font-semibold text-blue-900">Category Prefix</td>
+                          <td className="p-2 text-slate-600">Finished Goods (FG)</td>
+                          <td className="p-2 text-blue-900 font-medium">
+                            F (1 char prefix — next 3 chars are Valve Type)
+                          </td>
+                          <td className="p-2 font-mono font-bold text-blue-900">F</td>
+                        </tr>
+                        {result.segments.map((seg) => (
+                          <tr
+                            key={seg.key}
+                            className={
+                              seg.source === 'unmapped'
+                                ? 'bg-red-50/70'
+                                : seg.source === 'conflict'
+                                  ? 'bg-amber-50/80'
+                                  : ''
+                            }
+                          >
+                            <td className="p-2 font-medium text-slate-800">{seg.label}</td>
+                            <td className="p-2 text-slate-600">{seg.inputValue}</td>
+                            <td className="p-2 text-slate-800">
+                              {seg.matchedEntry || '-'}
+                              {seg.source === 'na_missing' && (
+                                <span className="ml-1.5 text-[10px] text-amber-700">
+                                  (defaulted NA)
+                                </span>
+                              )}
+                              {seg.source === 'conflict' && seg.conflictCodes && (
+                                <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                  <span className="text-[10px] text-amber-800">
+                                    Pick exact code:
+                                  </span>
+                                  {seg.conflictCodes.map((c) => (
+                                    <button
+                                      key={c}
+                                      type="button"
+                                      onClick={() =>
+                                        setSegmentOverrides((prev) => ({
+                                          ...prev,
+                                          [seg.key]: c,
+                                        }))
+                                      }
+                                      className="px-2 py-0.5 font-mono text-[10px] bg-white border border-amber-400 rounded hover:bg-amber-100 cursor-pointer"
+                                    >
+                                      Use {c}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                              {seg.source === 'unmapped' &&
+                                seg.suggestions &&
+                                seg.suggestions.length > 0 && (
+                                  <div className="flex flex-wrap gap-1 mt-1">
+                                    {seg.suggestions.map((s) => {
+                                      const code = s.split('=')[0];
+                                      return (
+                                        <button
+                                          key={s}
+                                          type="button"
+                                          onClick={() =>
+                                            setSegmentOverrides((prev) => ({
+                                              ...prev,
+                                              [seg.key]: code,
+                                            }))
+                                          }
+                                          className="px-1.5 py-0.5 text-[10px] bg-white border border-red-300 rounded hover:bg-red-100 text-red-900 cursor-pointer"
+                                        >
+                                          {s}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                            </td>
+                            <td className="p-2 font-mono font-semibold text-blue-900">
+                              {seg.code || '?'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {decodedManual && (
+                  <div className="p-3 rounded-lg border border-blue-200 bg-blue-50/50 space-y-1">
+                    <div className="font-semibold text-blue-900">
+                      Decoded Saved Code: <span className="font-mono">{decodedManual.rawCode}</span>{' '}
+                      ({decodedManual.actualLength}/{decodedManual.expectedLength})
+                    </div>
+                    {decodedManual.warnings.length > 0 && (
+                      <div className="text-amber-800">{decodedManual.warnings.join(' · ')}</div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

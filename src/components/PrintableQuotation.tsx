@@ -183,23 +183,23 @@ export function PrintableQuotation({
             <table className="print-table w-full border-collapse table-fixed text-[8px] leading-tight">
               <colgroup>
                 <col style={{ width: '2.5%' }} />
-                <col style={{ width: '4.8%' }} />
-                <col style={{ width: '4.8%' }} />
-                <col style={{ width: '8.8%' }} />
+                <col style={{ width: '9.5%' }} />
+                <col style={{ width: '3.8%' }} />
+                <col style={{ width: '8.0%' }} />
                 <col style={{ width: '2.8%' }} />
-                <col style={{ width: '4.8%' }} />
+                <col style={{ width: '4.4%' }} />
                 <col style={{ width: '4.6%' }} />
                 <col style={{ width: '4.5%' }} />
                 <col style={{ width: '4.2%' }} />
                 <col style={{ width: '3.8%' }} />
-                <col style={{ width: '5.9%' }} />
+                <col style={{ width: '5.4%' }} />
                 <col style={{ width: '5.5%' }} />
-                <col style={{ width: '5.2%' }} />
+                <col style={{ width: '4.7%' }} />
                 <col style={{ width: '4.8%' }} />
                 <col style={{ width: '4.6%' }} />
                 <col style={{ width: '4.6%' }} />
                 <col style={{ width: '5.8%' }} />
-                <col style={{ width: '9.4%' }} />
+                <col style={{ width: '7.9%' }} />
                 <col style={{ width: '4.3%' }} />
                 <col style={{ width: '4.3%' }} />
               </colgroup>
@@ -207,7 +207,9 @@ export function PrintableQuotation({
               <thead>
                 <tr className="bg-slate-100 text-slate-900">
                   <th className="border border-slate-400 p-1 text-center font-semibold">SR.</th>
-                  <th className="border border-slate-400 p-1 text-left font-semibold">TAG NO.</th>
+                  <th className="border border-slate-400 p-1 text-left font-semibold">
+                    TAG / MAT. / VTI CODE
+                  </th>
                   <th className="border border-slate-400 p-1 text-left font-semibold">MAKE</th>
                   <th className="border border-slate-400 p-1 text-left font-semibold">VALVE TYPE</th>
                   <th className="border border-slate-400 p-1 text-right font-semibold">QTY</th>
@@ -267,7 +269,23 @@ export function PrintableQuotation({
                       <td className="border border-slate-300 p-1 text-center font-mono tabular-nums">
                         {idx + 1}
                       </td>
-                      <td className="border border-slate-300 p-1 font-mono">{item.tagNo}</td>
+                      <td className="border border-slate-300 p-1 font-mono break-all text-[6.5px] leading-snug">
+                        <div>
+                          <span className="font-sans font-semibold text-slate-600">Tag:</span>{' '}
+                          {item.tagNo || '-'}
+                        </div>
+                        {item.materialCode && (
+                          <div>
+                            <span className="font-sans font-semibold text-slate-600">Mat:</span>{' '}
+                            {item.materialCode}
+                          </div>
+                        )}
+                        {item.vtiCode && (
+                          <div className="font-semibold text-blue-900">
+                            <span className="font-sans text-slate-600">VTI:</span> {item.vtiCode}
+                          </div>
+                        )}
+                      </td>
                       <td className="border border-slate-300 p-1">{item.valveMake}</td>
                       <td className="border border-slate-300 p-1">{item.valveType}</td>
                       <td className="border border-slate-300 p-1 text-right font-mono tabular-nums">
@@ -353,11 +371,11 @@ export function PrintableQuotation({
                 {isSluice ? (
                   <colgroup>
                     <col style={{ width: '4%' }} />
-                    <col style={{ width: '8%' }} />
+                    <col style={{ width: '11%' }} />
                     <col style={{ width: '16%' }} />
                     <col style={{ width: '10%' }} />
                     <col style={{ width: '5%' }} />
-                    <col style={{ width: '18%' }} />
+                    <col style={{ width: '15%' }} />
                     <col style={{ width: '7%' }} />
                     <col style={{ width: '7%' }} />
                     <col style={{ width: '11%' }} />
@@ -367,11 +385,11 @@ export function PrintableQuotation({
                 ) : (
                   <colgroup>
                     <col style={{ width: '3%' }} />
-                    <col style={{ width: '5.5%' }} />
-                    <col style={{ width: '6%' }} />
-                    <col style={{ width: '10%' }} />
+                    <col style={{ width: '9.5%' }} />
+                    <col style={{ width: '4.5%' }} />
+                    <col style={{ width: '8.5%' }} />
                     <col style={{ width: '3%' }} />
-                    <col style={{ width: '5.5%' }} />
+                    <col style={{ width: '4.5%' }} />
                     <col style={{ width: '5%' }} />
                     <col style={{ width: '5%' }} />
                     <col style={{ width: '4%' }} />
@@ -392,7 +410,9 @@ export function PrintableQuotation({
                   {isSluice ? (
                     <tr className="bg-slate-100 text-slate-900">
                       <th className="border border-slate-400 p-1 text-center font-semibold">SR.</th>
-                      <th className="border border-slate-400 p-1 text-left font-semibold">TAG NO.</th>
+                      <th className="border border-slate-400 p-1 text-left font-semibold">
+                        TAG / MAT. / VTI CODE
+                      </th>
                       <th className="border border-slate-400 p-1 text-left font-semibold">EQUIPMENT</th>
                       <th className="border border-slate-400 p-1 text-left font-semibold">SIZE (W x H mm)</th>
                       <th className="border border-slate-400 p-1 text-right font-semibold">QTY</th>
@@ -410,7 +430,9 @@ export function PrintableQuotation({
                   ) : (
                     <tr className="bg-slate-100 text-slate-900">
                       <th className="border border-slate-400 p-1 text-center font-semibold">SR.</th>
-                      <th className="border border-slate-400 p-1 text-left font-semibold">TAG NO.</th>
+                      <th className="border border-slate-400 p-1 text-left font-semibold">
+                        TAG / MAT. / VTI CODE
+                      </th>
                       <th className="border border-slate-400 p-1 text-left font-semibold">MAKE</th>
                       <th className="border border-slate-400 p-1 text-left font-semibold">VALVE TYPE</th>
                       <th className="border border-slate-400 p-1 text-right font-semibold">QTY</th>
@@ -463,7 +485,24 @@ export function PrintableQuotation({
                           <td className="border border-slate-300 p-1 text-center font-mono tabular-nums">
                             {idx + 1}
                           </td>
-                          <td className="border border-slate-300 p-1 font-mono">{item.tagNo}</td>
+                          <td className="border border-slate-300 p-1 font-mono break-all text-[6.5px] leading-snug">
+                            <div>
+                              <span className="font-sans font-semibold text-slate-600">Tag:</span>{' '}
+                              {item.tagNo || '-'}
+                            </div>
+                            {item.materialCode && (
+                              <div>
+                                <span className="font-sans font-semibold text-slate-600">Mat:</span>{' '}
+                                {item.materialCode}
+                              </div>
+                            )}
+                            {item.vtiCode && (
+                              <div className="font-semibold text-blue-900">
+                                <span className="font-sans text-slate-600">VTI:</span>{' '}
+                                {item.vtiCode}
+                              </div>
+                            )}
+                          </td>
                           <td className="border border-slate-300 p-1">{item.valveType}</td>
                           <td className="border border-slate-300 p-1 font-mono">{item.size}</td>
                           <td className="border border-slate-300 p-1 text-right font-mono tabular-nums">
@@ -492,7 +531,24 @@ export function PrintableQuotation({
                         <td className="border border-slate-300 p-1 text-center font-mono tabular-nums">
                           {idx + 1}
                         </td>
-                        <td className="border border-slate-300 p-1 font-mono">{item.tagNo}</td>
+                        <td className="border border-slate-300 p-1 font-mono break-all text-[6.5px] leading-snug">
+                          <div>
+                            <span className="font-sans font-semibold text-slate-600">Tag:</span>{' '}
+                            {item.tagNo || '-'}
+                          </div>
+                          {item.materialCode && (
+                            <div>
+                              <span className="font-sans font-semibold text-slate-600">Mat:</span>{' '}
+                              {item.materialCode}
+                            </div>
+                          )}
+                          {item.vtiCode && (
+                            <div className="font-semibold text-blue-900">
+                              <span className="font-sans text-slate-600">VTI:</span>{' '}
+                              {item.vtiCode}
+                            </div>
+                          )}
+                        </td>
                         <td className="border border-slate-300 p-1">{item.valveMake}</td>
                         <td className="border border-slate-300 p-1">{item.valveType}</td>
                         <td className="border border-slate-300 p-1 text-right font-mono tabular-nums">

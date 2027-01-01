@@ -15,6 +15,10 @@ export interface ValveLineItem {
   id: string;
   srNo: number;
   tagNo: string;
+  vtiCode?: string;
+  vtiCodeStatus?: 'OK' | 'REVIEW REQUIRED' | 'NEW CODE REQUIRED';
+  vtiCodeNotes?: string;
+  materialCode?: string;
   valveMake: string;
   family: ValveFamily;
   valveType: string;

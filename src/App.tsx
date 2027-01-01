@@ -4,6 +4,7 @@ import {
   Database,
   FilePlus2,
   FileText,
+  FileUp,
   LayoutDashboard,
   Menu,
   Search,
@@ -23,8 +24,16 @@ import { RfqIntakeView } from './components/RfqIntakeView';
 import { QuotationWorkspace } from './components/QuotationWorkspace';
 import { PriceBankView } from './components/PriceBankView';
 import { CompanySettingsView } from './components/CompanySettingsView';
+import { ExistingQuoteImportView } from './components/ExistingQuoteImportView';
 
-type AppRoute = 'dashboard' | 'intake' | 'quotations' | 'price-bank' | 'settings' | 'editor';
+type AppRoute =
+  | 'dashboard'
+  | 'intake'
+  | 'import-quote'
+  | 'quotations'
+  | 'price-bank'
+  | 'settings'
+  | 'editor';
 
 const STORAGE_QUOTES_KEY = 'vti_studio_quotes_v1';
 const STORAGE_SETTINGS_KEY = 'vti_studio_settings_v1';
@@ -136,6 +145,16 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
+  const handleAddImportedQuote = (quote: QuotationRecord) => {
+    setQuotations((prev) => [quote, ...prev]);
+    if (quote.baseRef.startsWith('VTIQB')) {
+      const num = parseInt(quote.baseRef.replace(/\D+/g, ''), 10);
+      if (!Number.isNaN(num) && num >= settings.nextSequenceNumber) {
+        setSettings((prev) => ({ ...prev, nextSequenceNumber: num + 1 }));
+      }
+    }
+  };
+
   const handleUpdateQuote = (next: QuotationRecord) => {
     setQuotations((prev) => prev.map((q) => (q.id === next.id ? next : q)));
   };
@@ -195,17 +214,20 @@ export default function App() {
       ? 'Workspace / Dashboard'
       : route === 'intake'
         ? 'Workspace / New RFQ Intake'
-        : route === 'quotations'
-          ? 'Workspace / Quotations'
-          : route === 'price-bank'
-            ? 'Workspace / Price Bank'
-            : route === 'settings'
-              ? 'Workspace / Profiles & Defaults'
-              : `Quotations / ${activeQuote?.baseRef || 'Offer'}`;
+        : route === 'import-quote'
+          ? 'Workspace / Upload Existing Quotation'
+          : route === 'quotations'
+            ? 'Workspace / Quotations'
+            : route === 'price-bank'
+              ? 'Workspace / Price Bank'
+              : route === 'settings'
+                ? 'Workspace / Profiles & Defaults'
+                : `Quotations / ${activeQuote?.baseRef || 'Offer'}`;
 
   const navItems: Array<{ id: AppRoute; label: string; icon: typeof LayoutDashboard }> = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'intake', label: 'New RFQ', icon: FilePlus2 },
+    { id: 'import-quote', label: 'Upload Quote', icon: FileUp },
     { id: 'quotations', label: 'Quotations', icon: FileText },
     { id: 'price-bank', label: 'Price Bank', icon: Database },
     { id: 'settings', label: 'Profiles & Defaults', icon: Building2 },
@@ -356,6 +378,16 @@ export default function App() {
             />
           )}
 
+          {/* UPLOAD EXISTING QUOTATION */}
+          {route === 'import-quote' && (
+            <ExistingQuoteImportView
+              settings={settings}
+              onAddQuotation={handleAddImportedQuote}
+              onOpenQuotation={openQuote}
+              onCancel={() => navigate('quotations')}
+            />
+          )}
+
           {/* QUOTATIONS LIST */}
           {route === 'quotations' && (
             <div className="space-y-5">
@@ -368,14 +400,24 @@ export default function App() {
                     Open any offer to edit specs, enter commercial rates, review compliance annexures, or export PDF/Excel.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('intake')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-800 hover:bg-blue-900 rounded-lg cursor-pointer whitespace-nowrap"
-                >
-                  <FilePlus2 className="w-4 h-4" />
-                  New RFQ
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => navigate('import-quote')}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <FileUp className="w-4 h-4" />
+                    Upload Existing Quote
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('intake')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-800 hover:bg-blue-900 rounded-lg cursor-pointer whitespace-nowrap"
+                  >
+                    <FilePlus2 className="w-4 h-4" />
+                    New RFQ
+                  </button>
+                </div>
               </div>
 
               <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">

@@ -10,9 +10,14 @@ import {
   ValveFamily,
 } from '../types/vti';
 import { TYPO_REPLACEMENTS, decodeVtiTag } from '../data/vtiDefaults';
+import { codifyLineItemFields, VtiCodeStatus } from './vtiCodifier';
 
 export interface LocalParsedItem {
   tagNo: string;
+  materialCode?: string;
+  vtiCode?: string;
+  vtiCodeStatus?: VtiCodeStatus;
+  vtiCodeNotes?: string;
   family: ValveFamily;
   valveType: string;
   qty: number;
@@ -87,7 +92,7 @@ export interface LocalRfqAnalysisResult {
   skippedBinaryFiles: string[];
 }
 
-function cleanText(input: unknown): string {
+export function cleanText(input: unknown): string {
   let out = String(input ?? '').replace(/\s+/g, ' ').trim();
   for (const [pattern, replacement] of TYPO_REPLACEMENTS) {
     out = out.replace(pattern, replacement);
@@ -95,7 +100,7 @@ function cleanText(input: unknown): string {
   return out;
 }
 
-function parsePositiveNumber(input: unknown): number | undefined {
+export function parsePositiveNumber(input: unknown): number | undefined {
   const cleaned = String(input ?? '').replace(/,/g, '').match(/\d+(?:\.\d+)?/);
   if (!cleaned) return undefined;
   const num = Number(cleaned[0]);
@@ -137,7 +142,7 @@ export function classifyValveFamily(rawText: string, tagNo = ''): ValveFamily {
   return 'GATE';
 }
 
-function isPlasticRegret(text: string): boolean {
+export function isPlasticRegret(text: string): boolean {
   return /\b(cpvc|upvc|pvc|pvdf|pp\s*lined|polypropylene)\b/i.test(text) && !/lining|lined\s+diaphragm/i.test(text)
     ? true
     : /\b(cpvc|upvc|pvc)\b/i.test(text);
@@ -145,6 +150,7 @@ function isPlasticRegret(text: string): boolean {
 
 type CanonicalField =
   | 'tagNo'
+  | 'materialCode'
   | 'valveType'
   | 'details'
   | 'qty'
@@ -173,7 +179,8 @@ type CanonicalField =
   | 'remarks';
 
 const HEADER_RULES: Array<[CanonicalField, RegExp]> = [
-  ['tagNo', /\b(tag\s*no|tag|valve\s*tag|item\s*code|pid\s*no|ga\s*no)\b/i],
+  ['materialCode', /\b(material\s*code|mat\.?\s*code|matl\.?\s*code|item\s*code|sap\s*code|stock\s*code|part\s*code|sku|customer\s*code|erp\s*code|code\s*no)\b/i],
+  ['tagNo', /\b(customer\s*tag(?:\s*no\.?)?|tag\s*no\.?|valve\s*tag|\btag\b|pid\s*no|ga\s*no)\b/i],
   ['valveType', /(type\s*of\s*valve|valve\s*type|item\s*desc|description|particulars|nomenclature|speci?fication|short\s*text)/i],
   ['details', /\b(details?|item\s*details?|spec\s*details?|technical\s*details?|long\s*text|valve\s*details?)\b/i],
   ['qty', /\b(qty|quantity|nos|reqd|required\s*qty)\b/i],
@@ -218,6 +225,7 @@ function cleanExtractedSpec(val: string): string {
 }
 
 export interface ExtractedSpecFields {
+  materialCode?: string;
   bodyCover?: string;
   sidePiece?: string;
   trimPrimary?: string;
@@ -232,7 +240,7 @@ export interface ExtractedSpecFields {
 }
 
 const STOP_LABEL =
-  '(?:body|side\\s*pi?e?ce|end\\s*pi?e?ce|bonnet|cover|obturator|dis[ck]|ball|wedge|plug|trim|seat|seal|liner|shaft|stem|spindle|operation|actuation|actuator|operator|drive|size|dn|nb|class|rating|pn|end\\s*conn(?:ection)?|ends?|design(?:\\s*std)?|test(?:ing)?(?:\\s*std)?|service|media|application|qty|remarks?|notes?|fasteners?|gasket|flange|ibr|fire\\s*safe)';
+  '(?:material\\s*code|matl?\\.?\\s*code|item\\s*code|sap\\s*code|stock\\s*code|part\\s*code|sku|erp\\s*code|body|side\\s*pi?e?ce|end\\s*pi?e?ce|bonnet|cover|obturator|dis[ck]|ball|wedge|plug|trim|seat|seal|liner|shaft|stem|spindle|operation|actuation|actuator|operator|drive|size|dn|nb|class|rating|pn|end\\s*conn(?:ection)?|ends?|design(?:\\s*std)?|test(?:ing)?(?:\\s*std)?|service|media|application|qty|remarks?|notes?|fasteners?|gasket|flange|ibr|fire\\s*safe)';
 
 function matchLabeledSpec(text: string, labelPattern: string): string {
   const re = new RegExp(
@@ -272,6 +280,10 @@ export function extractSpecFieldsFromText(rawText: string): ExtractedSpecFields 
   const out: ExtractedSpecFields = {};
 
   // 1) Labeled extraction (highest accuracy)
+  const materialCode = matchLabeledSpec(
+    text,
+    'material\\s*code|matl?\\.?\\s*code|item\\s*code|sap\\s*code|stock\\s*code|part\\s*code|sku|erp\\s*code'
+  );
   const body = matchLabeledSpec(text, 'body\\s*(?:moc|material|casing)?|moc\\s*of\\s*body|casing');
   const sidePiece = matchLabeledSpec(
     text,
@@ -299,6 +311,7 @@ export function extractSpecFieldsFromText(rawText: string): ExtractedSpecFields 
   const designStd = matchLabeledSpec(text, 'design\\s*(?:std|standard)|valve\\s*std');
   const testingStd = matchLabeledSpec(text, 'test(?:ing)?\\s*(?:std|standard)');
 
+  if (materialCode) out.materialCode = materialCode;
   if (body) out.bodyCover = body;
   if (sidePiece) out.sidePiece = sidePiece;
   if (obturator) out.trimPrimary = obturator;
@@ -385,6 +398,7 @@ export function extractSpecFieldsFromText(rawText: string): ExtractedSpecFields 
  */
 export function autoSegregateItemsFromDetails<
   T extends {
+    materialCode?: string;
     valveType: string;
     family: ValveFamily;
     size: string;
@@ -424,6 +438,7 @@ export function autoSegregateItemsFromDetails<
       }
     };
 
+    applyIfEmpty('materialCode', parsed.materialCode);
     applyIfEmpty('bodyCover', parsed.bodyCover);
     applyIfEmpty('sidePiece', parsed.sidePiece);
     applyIfEmpty('trimPrimary', parsed.trimPrimary);
@@ -454,7 +469,7 @@ function matchHeaderCell(cell: string): CanonicalField | null {
   return null;
 }
 
-function extractKvLinesFromRows(rows: unknown[][], endRowIdx: number): string[] {
+export function extractKvLinesFromRows(rows: unknown[][], endRowIdx: number): string[] {
   const kvLines: string[] = [];
   const limit = Math.min(rows.length, Math.max(0, endRowIdx));
   for (let r = 0; r < limit; r++) {
@@ -600,8 +615,10 @@ function parseRowsAsItems(rows: unknown[][]): { items: LocalParsedItem[]; header
         : `${family.replace('_', ' ')} VALVE`);
     const regret = isPlasticRegret(`${valveType} ${bodyCover} ${rawTag}`);
 
-    items.push({
+    const rawMaterialCode = get('materialCode') || extracted.materialCode || '';
+    const candidateItem: LocalParsedItem = {
       tagNo: rawTag,
+      materialCode: rawMaterialCode,
       family,
       valveType,
       qty: Math.round(qty),
@@ -630,6 +647,11 @@ function parseRowsAsItems(rows: unknown[][]): { items: LocalParsedItem[]; header
       location: rawLoc || undefined,
       waterLevelMm: parsePositiveNumber(get('waterLevelMm')),
       platformLevelMm: parsePositiveNumber(get('platformLevelMm')),
+    };
+
+    items.push({
+      ...candidateItem,
+      ...codifyLineItemFields(candidateItem),
     });
   }
 
@@ -883,7 +905,7 @@ function extractPhoneNumber(text: string): string {
   return '';
 }
 
-function extractEmailMetadata(emailText: string, extraMetaText = '') {
+export function extractEmailMetadata(emailText: string, extraMetaText = '') {
   const source = [emailText, extraMetaText].filter((s) => s.trim().length > 0).join('\n');
   const lines = source
     .split(/\r?\n/)
@@ -1487,7 +1509,8 @@ export function downloadBoqTemplateXlsx(): void {
   const rows = [
     [
       'Sl. No.',
-      'Tag No.',
+      'Customer Tag No.',
+      'Material Code',
       'Type of Valve',
       'Valve Size (DN)',
       'Pressure Class',
@@ -1506,36 +1529,38 @@ export function downloadBoqTemplateXlsx(): void {
     ],
     [
       1,
-      '51321',
+      'XV-101',
+      'MAT-GV-150-WCB',
       'Gate valve bolted bonnet rising stem',
       '150',
       '150#',
       'Flanged End ASME B16.5 RF',
-      'ASTM A216 WCB',
-      'ASTM A216 WCB',
-      '13% Cr / CA15',
-      'Stellited',
-      'AISI 410',
-      'Manual Handwheel',
+      'ASTM A216 Gr. WCB',
+      'ASTM A216 Gr. WCB',
+      'ASTM A216 Gr. WCB + 13% Cr.',
+      '13% Cr. STEEL',
+      'AISI SS 410',
+      'Hand Wheel',
       'Cooling Water',
       'API 600',
       'API 598',
       10,
-      'Provision of locking device',
+      'Graphite Packing, SPW SS 304 + Graphite Gasket, B7/2H, Locking',
     ],
     [
       2,
-      '54345',
-      'Ball valve full bore floating',
+      'BV-204',
+      'MAT-BV-050-CF8',
+      'Ball valve 2pc floating full bore',
       '50',
       '150#',
       'Flanged End ASME B16.5 RF',
-      'ASTM A351 CF8',
-      'ASTM A351 CF8',
-      'SS 316',
+      'ASTM A351 Gr CF8',
+      'ASTM A351 Gr CF8',
+      'AISI SS 316L',
       'PTFE',
-      'SS 316',
-      'Manual Lever',
+      'AISI SS 316L',
+      'Lever',
       'DM Water',
       'ISO 17292',
       'API 598',

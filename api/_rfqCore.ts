@@ -237,6 +237,7 @@ export const ANALYSIS_SCHEMA = {
         type: 'object',
         properties: {
           tagNo: { type: 'string' },
+          materialCode: { type: 'string' },
           family: {
             type: 'string',
             enum: ['BFV', 'BALL', 'CHECK', 'GLOBE', 'PLUG', 'GATE', 'SLUICE_GATE'],
@@ -250,6 +251,7 @@ export const ANALYSIS_SCHEMA = {
           ratingClass: { type: 'string' },
           endConnection: { type: 'string' },
           bodyCover: { type: 'string' },
+          sidePiece: { type: 'string' },
           trimPrimary: { type: 'string' },
           trimSeat: { type: 'string' },
           trimSecondary: { type: 'string' },
@@ -387,7 +389,7 @@ Valve family mapping rules (used for auto-splitting into -A..-G):
 - SLUICE_GATE: Rectangular/channel waterworks sluice gates (W x H mm, head/water level, platform height)
 
 Rules for extraction:
-1. Extract EVERY single BOQ line item faithfully with exact quantities, sizes, ratings, materials, end connections, design/testing standards, and special notes (e.g., IBR Form III-C, Fire-safe API 607/6FA, RT%, actuators, companion flanges/fasteners/gaskets, locking devices).
+1. Extract EVERY single BOQ line item faithfully with exact customer tag numbers (tagNo), customer material/SAP/item codes (materialCode), quantities, sizes, ratings, materials (including sidePiece/bonnet when given), end connections, design/testing standards, and special notes (e.g., IBR Form III-C, Fire-safe API 607/6FA, RT%, actuators, companion flanges/fasteners/gaskets, locking devices).
 2. Clean obvious spelling typos in descriptions (e.g., DEIVICE -> DEVICE, BRAIDAID -> BRAIDED, MAAX TEMP -> MAX TEMP, sucton -> SUCTION, Speciifcation -> SPECIFICATION, valvec -> VALVE, lgg -> LUG) while keeping engineering codes intact.
 3. For trim fields:
    - GATE: trimPrimary=WEDGE, trimSeat=SEAT, trimSecondary=SHAFT/STEM

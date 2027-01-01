@@ -272,7 +272,9 @@ export function exportQuotationToXlsx(
       [],
       [
         'SR. NO.',
-        'TAG NO.',
+        'CUSTOMER TAG NO.',
+        'MATERIAL CODE',
+        'VTI CODE',
         'VALVE MAKE',
         'VALVE TYPE',
         'QTY',
@@ -321,6 +323,8 @@ export function exportQuotationToXlsx(
       sheetRows.push([
         idx + 1,
         item.tagNo,
+        item.materialCode || '',
+        item.vtiCode || '',
         item.valveMake,
         item.valveType,
         item.qty,
@@ -344,11 +348,11 @@ export function exportQuotationToXlsx(
       ]);
     });
 
-    const totalRow: Array<string | number> = new Array(20).fill('');
+    const totalRow: Array<string | number> = new Array(22).fill('');
     totalRow[0] = 'TOTAL';
-    totalRow[4] = totals.totalQty;
-    totalRow[18] = `TOTAL (${quote.currency})`;
-    totalRow[19] = mode === 'technical' ? 'QUOTED' : totals.totalValue;
+    totalRow[6] = totals.totalQty;
+    totalRow[20] = `TOTAL (${quote.currency})`;
+    totalRow[21] = mode === 'technical' ? 'QUOTED' : totals.totalValue;
     sheetRows.push(totalRow);
 
     if (quote.notes.length > 0) {
@@ -429,7 +433,9 @@ export function exportQuotationToXlsx(
     const headers = isSluice
       ? [
           'SR. NO.',
-          'TAG NO.',
+          'CUSTOMER TAG NO.',
+          'MATERIAL CODE',
+          'VTI CODE',
           'EQUIPMENT TYPE',
           'SIZE (W x H mm)',
           'QTY',
@@ -444,7 +450,9 @@ export function exportQuotationToXlsx(
         ]
       : [
           'SR. NO.',
-          'TAG NO.',
+          'CUSTOMER TAG NO.',
+          'MATERIAL CODE',
+          'VTI CODE',
           'VALVE MAKE',
           'VALVE TYPE',
           'QTY',
@@ -483,6 +491,8 @@ export function exportQuotationToXlsx(
         rows.push([
           idx + 1,
           item.tagNo,
+          item.materialCode || '',
+          item.vtiCode || '',
           item.valveType,
           item.size,
           item.qty,
@@ -499,6 +509,8 @@ export function exportQuotationToXlsx(
         rows.push([
           idx + 1,
           item.tagNo,
+          item.materialCode || '',
+          item.vtiCode || '',
           item.valveMake,
           item.valveType,
           item.qty,
@@ -523,7 +535,7 @@ export function exportQuotationToXlsx(
     const t = getQuoteTotals(g.items);
     const totalRow = new Array(headers.length).fill('');
     totalRow[0] = 'TOTAL';
-    totalRow[isSluice ? 4 : 4] = t.totalQty;
+    totalRow[6] = t.totalQty;
     totalRow[headers.length - 1] = mode === 'technical' ? 'QUOTED' : t.totalValue;
     rows.push(totalRow);
 
@@ -564,7 +576,9 @@ export function exportFamilyCsv(
   const meta = FAMILY_META[family];
   const headers = [
     'SR NO',
-    'TAG NO',
+    'CUSTOMER TAG NO',
+    'MATERIAL CODE',
+    'VTI CODE',
     'VALVE MAKE',
     'VALVE TYPE',
     'QTY',
@@ -600,6 +614,8 @@ export function exportFamilyCsv(
       return [
         i + 1,
         item.tagNo,
+        item.materialCode || '',
+        item.vtiCode || '',
         item.valveMake,
         item.valveType,
         item.qty,

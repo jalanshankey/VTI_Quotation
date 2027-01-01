@@ -30,6 +30,7 @@ import {
 } from '../utils/quoteHelpers';
 import { FALLBACK_PROVIDERS, fetchLlmProviders } from '../utils/llmProviders';
 import { analyzeRfqLocally, downloadBoqTemplateXlsx } from '../utils/localRfqParser';
+import { codifyLineItemFields } from '../utils/vtiCodifier';
 
 interface AttachedFile {
   id: string;
@@ -62,6 +63,10 @@ interface ApiAnalysisResult {
   suggestedCurrency?: CurrencyCode;
   items?: Array<{
     tagNo?: string;
+    materialCode?: string;
+    vtiCode?: string;
+    vtiCodeStatus?: 'OK' | 'REVIEW REQUIRED' | 'NEW CODE REQUIRED';
+    vtiCodeNotes?: string;
     family?: ValveFamily;
     valveType?: string;
     qty?: number;
@@ -231,28 +236,33 @@ export function RfqIntakeView({
       },
       notes: [...settings.defaultNotes],
       items: [
-        {
-          id: generateId('item'),
-          srNo: 1,
-          tagNo: '',
-          valveMake: 'VTI (VALVE-TECH)',
-          family: 'GATE',
-          valveType: 'GATE VALVE BOLTED BONNET RISING STEM',
-          qty: 1,
-          application: 'NIL',
-          designStd: 'API 600',
-          testingStd: 'API 598',
-          size: '2"',
-          ratingClass: '150#',
-          endConnection: 'FLANGED END ASME B16.5 RF',
-          bodyCover: 'ASTM A216 GR WCB',
-          trimPrimary: '13% CR',
-          trimSeat: 'STELLITED',
-          trimSecondary: 'AISI SS 410',
-          operation: 'HANDWHEEL OPERATED',
-          additionalRequirement: '',
-          unitPrice: null,
-        },
+        (() => {
+          const base: ValveLineItem = {
+            id: generateId('item'),
+            srNo: 1,
+            tagNo: '',
+            materialCode: '',
+            valveMake: 'VTI (VALVE-TECH)',
+            family: 'GATE',
+            valveType: 'GATE VALVE BOLTED BONNET RISING STEM',
+            qty: 1,
+            application: 'NIL',
+            designStd: 'API 600',
+            testingStd: 'API 598',
+            size: '2"',
+            ratingClass: '150#',
+            endConnection: 'FLANGED END ASME B16.5 RF',
+            bodyCover: 'ASTM A216 GR WCB',
+            sidePiece: 'ASTM A216 GR WCB',
+            trimPrimary: '13% CR',
+            trimSeat: 'STELLITED',
+            trimSecondary: 'AISI SS 410',
+            operation: 'HANDWHEEL OPERATED',
+            additionalRequirement: '',
+            unitPrice: null,
+          };
+          return { ...base, ...codifyLineItemFields(base) };
+        })(),
       ],
       missingDocuments: [],
       documentDiscrepancies: [],
@@ -282,35 +292,45 @@ export function RfqIntakeView({
     const revNo = a.isRevision ? Math.max(1, a.revisionNo || 1) : 0;
     const entity = settings.entities.find((e) => e.id === entityId) || settings.entities[0];
 
-    const items: ValveLineItem[] = (a.items || []).map((raw, idx) => ({
-      id: generateId('item'),
-      srNo: idx + 1,
-      tagNo: raw.tagNo || '',
-      valveMake: raw.isRegret ? '-' : 'VTI (VALVE-TECH)',
-      family: raw.family || 'GATE',
-      valveType: raw.valveType || '',
-      qty: Math.max(1, Number(raw.qty) || 1),
-      application: raw.application || 'NIL',
-      designStd: raw.designStd || '-',
-      testingStd: raw.testingStd || '-',
-      size: raw.size || '-',
-      ratingClass: raw.ratingClass || '-',
-      endConnection: raw.endConnection || '-',
-      bodyCover: raw.bodyCover || '-',
-      sidePiece: raw.sidePiece || '-',
-      trimPrimary: raw.trimPrimary || '-',
-      trimSeat: raw.trimSeat || '-',
-      trimSecondary: raw.family === 'PLUG' ? '' : raw.trimSecondary || '-',
-      operation: raw.operation || '-',
-      additionalRequirement: raw.additionalRequirement || '',
-      remarks: raw.remarks || '',
-      unitPrice: null,
-      isRegret: Boolean(raw.isRegret),
-      regretReason: raw.regretReason,
-      location: raw.location,
-      waterLevelMm: raw.waterLevelMm,
-      platformLevelMm: raw.platformLevelMm,
-    }));
+    const items: ValveLineItem[] = (a.items || []).map((raw, idx) => {
+      const base: ValveLineItem = {
+        id: generateId('item'),
+        srNo: idx + 1,
+        tagNo: raw.tagNo || '',
+        materialCode: raw.materialCode || '',
+        valveMake: raw.isRegret ? '-' : 'VTI (VALVE-TECH)',
+        family: raw.family || 'GATE',
+        valveType: raw.valveType || '',
+        qty: Math.max(1, Number(raw.qty) || 1),
+        application: raw.application || 'NIL',
+        designStd: raw.designStd || '-',
+        testingStd: raw.testingStd || '-',
+        size: raw.size || '-',
+        ratingClass: raw.ratingClass || '-',
+        endConnection: raw.endConnection || '-',
+        bodyCover: raw.bodyCover || '-',
+        sidePiece: raw.sidePiece || '-',
+        trimPrimary: raw.trimPrimary || '-',
+        trimSeat: raw.trimSeat || '-',
+        trimSecondary: raw.family === 'PLUG' ? '' : raw.trimSecondary || '-',
+        operation: raw.operation || '-',
+        additionalRequirement: raw.additionalRequirement || '',
+        remarks: raw.remarks || '',
+        unitPrice: null,
+        isRegret: Boolean(raw.isRegret),
+        regretReason: raw.regretReason,
+        location: raw.location,
+        waterLevelMm: raw.waterLevelMm,
+        platformLevelMm: raw.platformLevelMm,
+      };
+      const cod = codifyLineItemFields(base);
+      return {
+        ...base,
+        vtiCode: raw.vtiCode ?? cod.vtiCode,
+        vtiCodeStatus: raw.vtiCodeStatus ?? cod.vtiCodeStatus,
+        vtiCodeNotes: raw.vtiCodeNotes ?? cod.vtiCodeNotes,
+      };
+    });
 
     const missingDocuments: MissingDocItem[] = (a.missingDocuments || []).map((m) => ({
       id: generateId('miss'),
